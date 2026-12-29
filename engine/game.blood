@@ -71,7 +71,7 @@ pub fn fresh(g: Game) -> World {
 }
 
 priv fn enter_opening(g: Game, mut w: World) {
-    let sc = g.dialog_info(.Opening)
+    let sc = g.dialog_info(.Opening, w.hero_index)
     if sc.count > 0 {
         w.mode = .Dialog
         w.dialog_trigger = .Opening
@@ -296,7 +296,7 @@ pub fn menu_input(g: Game, mut w: World, mut pad: Pad, action: MenuAction) {
             if action == .Cancel {
                 finish_dialog(g, mut w)
             } else if action == .Confirm {
-                let sc = g.dialog_info(w.dialog_trigger)
+                let sc = g.dialog_info(w.dialog_trigger, w.hero_index)
                 if w.dialog_index + 1 < sc.count {
                     w.dialog_index += 1
                 } else {
@@ -331,7 +331,7 @@ pub fn step(g: Game, mut w: World, mut pad: Pad) {
     if w.mode != .Play { return }
     if !w.dialog_seen_boss {
         w.dialog_seen_boss = true
-        let pre = g.dialog_info(.PreBoss { stage: w.stage, wave: w.wave })
+        let pre = g.dialog_info(.PreBoss { stage: w.stage, wave: w.wave }, w.hero_index)
         if pre.count > 0 {
             w.mode = .Dialog
             w.dialog_trigger = .PreBoss { stage: w.stage, wave: w.wave }
@@ -378,7 +378,7 @@ pub fn step(g: Game, mut w: World, mut pad: Pad) {
     let st = g.stage_info(w.stage)
     if w.wave + 1 == st.waves {
         if w.stage + 1 == g.stages {
-            let end_sc = g.dialog_info(.Ending)
+            let end_sc = g.dialog_info(.Ending, w.hero_index)
             if end_sc.count > 0 {
                 w.mode = .Dialog
                 w.dialog_trigger = .Ending
@@ -389,7 +389,7 @@ pub fn step(g: Game, mut w: World, mut pad: Pad) {
                 w.menu_sub = .None
             }
         } else {
-            let clr_sc = g.dialog_info(.StageClear { stage: w.stage })
+            let clr_sc = g.dialog_info(.StageClear { stage: w.stage }, w.hero_index)
             if clr_sc.count > 0 {
                 w.mode = .Dialog
                 w.dialog_trigger = .StageClear { stage: w.stage }

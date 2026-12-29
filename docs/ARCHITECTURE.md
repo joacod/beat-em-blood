@@ -27,6 +27,7 @@ Keep `engine/` (`namespace beat.engine`) completely free of `beat.games.*` refer
 - **Event polling & routing:** Poll the AppKit host in [main.blood](../main.blood). Printable keys arrive via `EV_TEXT`/`EV_COMMIT`, named keys via `EV_KEY`, releases via `EV_KEY_UP`, and focus loss via `EV_BLUR`. Suppress OS auto-repeat (`MOD_REPEAT`) and latch attack/jump edges until consumed by a simulation tick. Route non-`Play` events to `menu_input` in [engine/game.blood](../engine/game.blood).
 - **Game flow** follows `Title` → `Story`/`Dialog` → `Play` → (`Dialog`/`StageClear` → `Play` per stage) → (`Dialog` →) `Won`/`Lost` → retry or `Title`. Optional `Mode.HeroSelect` runs before a start or retry and at stage boundaries according to the [roster rules](CONTENT.md#playable-heroes). `pick_origin` records where to return and `selected_stage` sets eligibility. The choice commits before spawning and healing.
 - **Hero identity** lives in `World.hero_index`, separate from `Actor.skin`, which stays at zero for the player. `Game.allies` supplies up to three additional names, unlock stages, optional portraits and animation sheets. The renderer preloads their two-row textures once and uses the same frame numbers, mirroring and foot anchors. Combat never reads the roster.
+- **Dialogue selection** goes through `Game.dialog_info(trigger, hero_index)` for scene entry, advancement and drawing. It uses the active ally's optional `Hero.dialog` script or the shared `Game.dialog`, then fills in names and portraits for beats marked `hero: true`. Stage-clear dialogue completes before the new stage's roster choice.
 - **Interactive menus:** `MenuSub` tracks `None`, `StageSelect`, and `Controls`. `Title` offers `START GAME`, `STAGE SELECT` (when `g.stages > 1`), `CONTROLS`, and `QUIT` (sets `quit_requested = true` for clean exit). `Pause` offers `RESUME`, `RESTART STAGE`, `CONTROLS`, and `TITLE SCREEN`. `Won`/`Lost` offer `PLAY AGAIN` and `TITLE SCREEN`.
 - **Layered `menus.png`:** When present, each `480 × 270` panel renders as a background layer first; live menu cursor, labels, controls overlay, and score always render on top (never short-circuited).
 - **Portrait dialogs:** `Mode.Dialog` plays a `DialogScene` (up to 4 `DialogBeat`s) for `DialogTrigger` values `.Opening`, `.StageClear { stage }`, `.PreBoss { stage, wave }`, and `.Ending`, with optional `portraits.png` (`288 × 48`, 6 cells of `48 × 48`). `Enter`/`Z` advances; `Esc` skips immediately. Empty scenes (`count == 0`) fall back to generated story/stage-clear cards or direct `Play`/`Won`.
@@ -44,7 +45,7 @@ Keep `engine/` (`namespace beat.engine`) completely free of `beat.games.*` refer
   - `--validate-assets` checks roster metadata, PNG dimensions, cell padding for the cast, allies and portraits, and encounter/drop bounds.
   - `--contact-sheet [--hero N] [--out path]` draws the grid, ground line, `(36, 67)` anchor and reach bars over the cast sheet (default) or an ally sheet.
   - `--playtest`: runs a deterministic bot across all stages headlessly and prints per-stage timing, HP, and score (no window opened).
-  - `--snapshot [--title | --scene <title|heroes|story|dialog|boss_intro|play|pause|stage_clear|won|lost>] [--stage N] [--wave W] [--hero N] [--out path]` renders the selected scene through headless Metal readback.
+  - `--snapshot [--title | --scene <title|heroes|story|dialog|intermission|boss_intro|ending|play|pause|stage_clear|won|lost>] [--stage N] [--wave W] [--hero N] [--beat N] [--out path]` renders the selected scene through headless Metal readback. Dialogue beats use zero-based indices.
   - `--smoke`: runs a short focused-window scripted input sequence.
 
 ## Module map
@@ -66,7 +67,7 @@ Keep `engine/` (`namespace beat.engine`) completely free of `beat.games.*` refer
 | [engine/render_tests.blood](../engine/render_tests.blood) | Letterboxing, frame batch reuse, layered menu/story/portrait overrides, animation/row/extra-frame fallbacks, tint/alpha helpers, zero-alloc cards & dialogs. |
 | [games/breakwater/content.blood](../games/breakwater/content.blood) | Default sample game cartridge (`breakwater`). |
 | [games/breakwater/art.blood](../games/breakwater/art.blood) | Offline placeholder PNG generator (`beat.art.main`). Overwrites only `games/breakwater/assets/`. |
-| [games/nightline/content.blood](../games/nightline/content.blood) | Reference showcase cartridge (`nightline`) with dialogs, custom palette, and 9 custom pixel-art sheets. |
+| [games/nightline/content.blood](../games/nightline/content.blood) | Reference showcase cartridge (`nightline`) with three playable couriers, individual replies, custom palette and 11 pixel-art sheets. |
 | [games/nightline/GAME_BIBLE.md](../games/nightline/GAME_BIBLE.md) | Completed Game Bible mapped 1:1 to `games/nightline/content.blood` and `games/nightline/assets/`. |
 
 ## Scope philosophy

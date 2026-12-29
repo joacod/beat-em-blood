@@ -218,9 +218,19 @@ priv fn check_dialog_line(line: str) {
     }
 }
 
-priv fn check_dialog_scene(g: beat.engine.Game, trigger: beat.engine.DialogTrigger, expected: i32) {
-    let sc = g.dialog_info(trigger)
+priv fn check_dialog_scene(g: beat.engine.Game, trigger: beat.engine.DialogTrigger, hero: u64, portrait: i32) {
+    let sc = g.dialog_info(trigger, hero)
+    let expected = 2i32
     assert sc.count == expected
+    let call = sc.beats[0]
+    let reply = sc.beats[1]
+    assert !call.hero && !call.line1.contains("KAI")
+    assert reply.hero && reply.speaker == g.hero_name(hero) && reply.portrait == portrait
+    if hero > 0 {
+        let kai = g.dialog_info(trigger)
+        assert call.speaker == kai.beats[0].speaker && call.portrait == kai.beats[0].portrait
+        assert reply.line1 != kai.beats[1].line1
+    }
     for i in 0..expected {
         let b = sc.beats[i.to_u64()]
         assert b.speaker.len() > 0
@@ -249,33 +259,69 @@ test "nightline scenes, dialogs and full run win without heap allocation" {
     let lost = beat.engine.setup_scene(g, "lost", 0, 0)
     assert lost.mode == .Lost
 
-    check_dialog_scene(g, .Opening, 2)
-    check_dialog_scene(g, .PreBoss { stage: 0, wave: 2 }, 2)
-    check_dialog_scene(g, .StageClear { stage: 0 }, 2)
-    check_dialog_scene(g, .PreBoss { stage: 1, wave: 2 }, 2)
-    check_dialog_scene(g, .Ending, 2)
+    assert g.valid_roster() && g.allies.len() == 2
+    let portraits: [i32; 3] = [0, 1, 5]
+    for i in 0u64..3u64 {
+        check_dialog_scene(g, .Opening, i, portraits[i])
+        check_dialog_scene(g, .PreBoss { stage: 0, wave: 2 }, i, portraits[i])
+        check_dialog_scene(g, .StageClear { stage: 0 }, i, portraits[i])
+        check_dialog_scene(g, .PreBoss { stage: 1, wave: 2 }, i, portraits[i])
+        check_dialog_scene(g, .Ending, i, portraits[i])
+    }
     assert g.dialog_info(.PreBoss { stage: 0, wave: 0 }).count == 0
 
     let w_skip = beat.engine.fresh(g)
     let p_skip = beat.engine.Pad {}
     beat.engine.toggle(g, mut w_skip, mut p_skip, true)
+    assert w_skip.mode == .HeroSelect
+    beat.engine.toggle(g, mut w_skip, mut p_skip, true)
     assert w_skip.mode == .Dialog && w_skip.dialog_index == 0
     beat.engine.toggle(g, mut w_skip, mut p_skip, false)
     assert w_skip.mode == .Play
 
-    let w = beat.engine.fresh(g)
+    let score = 0i32
+    for i in 0u64..3u64 {
+        let w = beat.engine.fresh(g)
+        let p = beat.engine.Pad {}
+        beat.engine.toggle(g, mut w, mut p, true)
+        assert w.mode == .HeroSelect
+        for _ in 0..i { beat.engine.menu_input(g, mut w, mut p, .Right) }
+        beat.engine.toggle(g, mut w, mut p, true)
+        assert w.mode == .Dialog && w.dialog_index == 0 && w.hero_index == i
+        beat.engine.toggle(g, mut w, mut p, true)
+        assert w.mode == .Dialog && w.dialog_index == 1
+        beat.engine.toggle(g, mut w, mut p, true)
+        assert w.mode == .Play && w.hero.skin == 0
+        complete_game_run(g, mut w)
+        assert w.mode == .Won && w.hero_index == i
+        assert w.stage == 1 && w.wave == 2 && w.score > 0
+        if i == 0 { score = w.score }
+        assert w.score == score
+        beat.engine.toggle(g, mut w, mut p, true)
+        assert w.mode == .HeroSelect
+        beat.engine.toggle(g, mut w, mut p, true)
+        assert w.stage == 0 && w.wave == 0 && w.camera == 0 && w.score == 0
+    }
+}
+
+test "Nightline hands off from Juno to Dex after Mira's rooftop call" {
+    let g = beat.games.nightline.game()
+    let w = beat.engine.setup_scene(g, "play", 0, 2, 1)
     let p = beat.engine.Pad {}
+    for a in mut w.foes { a.hp = 0 }
+    for _ in 0..40 { beat.engine.step(g, mut w, mut p) }
+    assert w.mode == .Dialog && w.dialog_trigger is .StageClear { stage: 0 }
     beat.engine.toggle(g, mut w, mut p, true)
-    assert w.mode == .Dialog && w.dialog_index == 0
+    assert g.dialog_info(w.dialog_trigger, w.hero_index).beats[1].speaker == "JUNO"
     beat.engine.toggle(g, mut w, mut p, true)
-    assert w.mode == .Dialog && w.dialog_index == 1
+    assert w.mode == .HeroSelect && w.menu_cursor == 1
+    beat.engine.menu_input(g, mut w, mut p, .Right)
     beat.engine.toggle(g, mut w, mut p, true)
-    assert w.mode == .Play
-    complete_game_run(g, mut w)
-    assert w.mode == .Won
-    assert w.stage == 1 && w.wave == 2 && w.score > 0
-    beat.engine.toggle(g, mut w, mut p, true)
-    assert w.stage == 0 && w.wave == 0 && w.camera == 0 && w.score == 0
+    assert w.mode == .Play && w.stage == 1 && w.hero_index == 2
+    beat.engine.spawn_wave(g, mut w, 1, 2)
+    beat.engine.step(g, mut w, mut p)
+    assert w.mode == .Dialog
+    assert g.dialog_info(w.dialog_trigger, w.hero_index).beats[1].speaker == "DEX"
 }
 
 test "all Breakwater heroes share movement, attack windows and reach at the lane boundary" {

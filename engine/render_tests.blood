@@ -223,6 +223,11 @@ test "hero cards and compact sheets use the shared frame layout without allocati
     w.hero.jump = 10
     w.hero.pose = .Jump
     draw_frame(mut s, g, w)
+    g.allies[0].dialog = .Some(short_opening)
+    g.allies[0].portrait = 5
+    s.portraits = .Some(dummy(288, 48))
+    w = setup_scene(g, "dialog", 0, 0, 1)
+    draw_frame(mut s, g, w)
     assert sheet_row(0, 7, 144) == 0
     assert sheet_row(0, 10, 144) == 1 && sheet_row(0, 19, 144) == 1
 }

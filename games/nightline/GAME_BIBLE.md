@@ -4,7 +4,7 @@
 
 ## 1. Pitch & Core Pillars
 
-- **One-sentence pitch:** Midnight neon cyber-street brawler where courier-fighter **KAI** battles the Static Syndicate from a blacked-out subway line up to a rooftop arcade strip to reboot the city's underground grid.
+- **One-sentence pitch:** Midnight neon cyber-street brawler where couriers **Kai, Juno and Dex** battle the Static Syndicate from a blacked-out subway line up to a rooftop arcade strip to reboot the city's underground grid.
 - **Tone / references:** Electric midnight arcade (*Streets of Rage 2/4*, *River City Girls*) — crisp high-contrast neon against deep indigo night, sharply contrasting Breakwater's dusk harbor.
 - **Three core pillars:**
   1. **High-contrast midnight neon readability:** Fighters, telegraphs, and pickups pop immediately against deep indigo environments.
@@ -39,35 +39,51 @@ All visible text uses uppercase ASCII (`32..95`) to match the `hud.png` bitmap f
 
 ### Dialog Beats (`games/nightline/content.blood`)
 
-| Trigger | Panel | Beat | Speaker | Portrait | Line 1 (`<= 40` chars) | Line 2 (`<= 40` chars) |
-| --- | --- | --- | --- | --- | --- | --- |
-| `.Opening` | `0` | `0` | `MIRA` | `2` | `KAI! STATIC JUST KILLED LINE 9 POWER.` | `THEY ARE WIPING THE ARCADE SERVERS!` |
-| `.Opening` | `0` | `1` | `KAI` | `0` | `NOT ON MY SHIFT. STAY ON COMMS.` | `I WILL PUNCH THROUGH TO THE ROOF.` |
-| `.PreBoss { stage: 0, wave: 2 }` | `-1` | `0` | `CONDUCTOR VOLT` | `3` | `NO TICKET, NO PASSAGE, COURIER.` | `KILOWATT OWNS EVERY TRACK TONIGHT.` |
-| `.PreBoss { stage: 0, wave: 2 }` | `-1` | `1` | `KAI` | `1` | `GOOD THING I WALKED DOWN HERE.` | `STEP OFF THE PLATFORM, VOLT!` |
-| `.StageClear { stage: 0 }` | `1` | `0` | `MIRA` | `2` | `LINE 9 RELAYS ARE BACK ONLINE!` | `KILOWATT LOCKED DOWN NEON ARCADE.` |
-| `.StageClear { stage: 0 }` | `1` | `1` | `KAI` | `0` | `ONE MORE CLIMB TO THE ROOFTOP DECK.` | `KEEP THE CABINETS WARM FOR ME.` |
-| `.PreBoss { stage: 1, wave: 2 }` | `-1` | `0` | `DJ KILOWATT` | `4` | `WELCOME TO THE MAIN STAGE, KID.` | `THIS WHOLE DISTRICT DROPS AT MIDNIGHT!` |
-| `.PreBoss { stage: 1, wave: 2 }` | `-1` | `1` | `KAI` | `1` | `YOUR SET IS OVER, KILOWATT.` | `TIME TO PULL YOUR PLUG!` |
-| `.Ending` | `1` | `0` | `MIRA` | `2` | `ROOFTOP BREAKER TRIPPED! WE ARE LIVE!` | `EVERY SCREEN ON LINE 9 JUST LIT UP.` |
-| `.Ending` | `1` | `1` | `KAI` | `1` | `MIDNIGHT CIRCUIT IS OPEN FOR BUSINESS.` | `NEXT ROUND IS ON THE HOUSE.` |
+Choose who takes point before the opening and again after the subway. The current courier finishes the regroup exchange before the player can switch. Each scene plays the first line pair and only the selected courier's reply. Panel 0 shows the crew, panel 1 shows the rooftop for regroup and ending, and the boss calls play over the live fight.
+
+| Scene | Speaker (portrait) | First line | Second line |
+| --- | --- | --- | --- |
+| Opening | MIRA (2) | STATIC CUT POWER TO LINE 9! | THEY'RE WIPING THE ARCADE SERVERS! |
+| | KAI (0) | NOT ON MY SHIFT. I'LL TAKE POINT. | MIRA, TALK ME THROUGH TO THE ROOF. |
+| | JUNO (1) | MY HIGH SCORE IS ON THAT SERVER! | I'VE GOT THE LEAD. KEEP UP! |
+| | DEX (5) | I'LL CLEAR THE PLATFORM. | YOU TWO GET THOSE PEOPLE OUT. |
+| Volt | CONDUCTOR VOLT (3) | NO TICKET, NO PASSAGE, COURIER. | KILOWATT OWNS EVERY TRACK TONIGHT. |
+| | KAI (0) | GOOD THING I WALKED DOWN HERE. | STEP OFF THE PLATFORM, VOLT! |
+| | JUNO (1) | CHECK THE REPLAY, VOLT. | I JUMPED THE TURNSTILE. |
+| | DEX (5) | THAT TRAIN'S FULL OF PEOPLE. | OPEN THE DOORS, VOLT. |
+| Regroup | MIRA (2) | LINE 9 RELAYS ARE BACK ONLINE! | REGROUP ON THE NEON ARCADE ROOF. |
+| | KAI (0) | ONE MORE CLIMB TO THE ROOFTOP DECK. | KEEP THE CABINETS WARM FOR ME. |
+| | JUNO (1) | LAST ONE UP BUYS THE TOKENS. | AND NO TAKING THE LIFT! |
+| | DEX (5) | LAST TRAIN'S CLEAR. EVERYONE'S SAFE. | MEET YOU BY THE BREAKER. |
+| Kilowatt | DJ KILOWATT (4) | WELCOME TO THE MAIN STAGE, KID. | THIS WHOLE DISTRICT DROPS AT MIDNIGHT! |
+| | KAI (0) | YOUR SET IS OVER, KILOWATT. | TIME TO PULL YOUR PLUG! |
+| | JUNO (1) | YOU WANT YOUR NAME IN LIGHTS? | BEAT MY SCORE LIKE EVERYONE ELSE. |
+| | DEX (5) | SEE THOSE WINDOWS ACROSS THE TRACKS? | THAT'S MY BLOCK. THE LIGHTS STAY ON. |
+| Ending | MIRA (2) | ROOFTOP BREAKER TRIPPED! WE ARE LIVE! | EVERY SCREEN ON LINE 9 JUST LIT UP. |
+| | KAI (0) | MIDNIGHT CIRCUIT IS OPEN FOR BUSINESS. | NEXT ROUND IS ON THE HOUSE. |
+| | JUNO (1) | THERE IT IS. JUN. TOP OF THE BOARD. | WHO'S GOT A TOKEN? |
+| | DEX (5) | I CAN SEE MY KITCHEN LIGHT FROM HERE. | BETTER GET HOME BEFORE DINNER'S COLD. |
 
 ### `portraits.png` Roster Mapping (`288×48`, 6 cells of `48×48`, `>= 1 px` border padding)
 
 | Cell | Character / Expression | Visual Notes |
 | --- | --- | --- |
 | `0` | `KAI` (Determined) | Courier-brawler, cyan visor-band, popped midnight jacket collar |
-| `1` | `KAI` (Battle Smirk) | Fired-up grin for pre-boss banter & ending beats |
+| `1` | `JUNO` | Orange ponytail, yellow bomber jacket, confident grin |
 | `2` | `MIRA` (Comms Dispatch) | Arcade tech with glowing amber headset and neon rim light |
 | `3` | `CONDUCTOR VOLT` | Stage 1 Boss — armored transit enforcer, electric visor |
 | `4` | `DJ KILOWATT` | Final Boss — neon shades, sound-rigged syndicate kingpin |
-| `5` | `DJ KILOWATT` (Overdrive) | Optional alt snarl/rage expression for Phase 4 polish |
+| `5` | `DEX` | White hair, black headband, red hood and a steady gaze |
 
 ## 4. Hero & Enemy Roster
+
+All three couriers share the same moves, HP, speed and hitboxes. Kai knows the routes, Juno wants to save her high score, and Dex is looking out for the riders and his neighborhood. Mira stays on comms.
 
 | Role | Skin | Name / Visual silhouette | HP / Speed | Signature move |
 | --- | --- | --- | --- | --- |
 | Hero | `0` | **KAI** — Sleek courier jacket, glowing cyan cuffs & headband | `100` / `3` | Jab/Cross/Finish, Kick, AirPunch/AirKick, Special (`cost: 9`) |
+| Hero | `0` | **JUNO** — Orange ponytail, yellow jacket and golden arcs | `100` / `3` | Same moves as Kai |
+| Hero | `0` | **DEX** — White hair, sleeveless red hoodie and taped fists | `100` / `3` | Same moves as Kai |
 | Grunt | `1` | **STATIC PUNK** — Pink mohawk, magenta visor and torn burgundy biker jacket | `34` / `2` | `Swing` (`rest: 23`) |
 | Heavy | `2` | **AMP BRUISER** — Broad speaker vest, gold gauntlets and heavy boots | `72` / `1` | `Slam` (`rest: 29`) |
 | Flanker | `3` | **SKATE RUNNER** — Teal hoodie, lime scarf, glowing visor and inline skates | `26` / `3` | `Flank` (`rest: 16`) |
@@ -101,18 +117,19 @@ All visible text uses uppercase ASCII (`32..95`) to match the `hud.png` bitmap f
 
 ## 6. Custom Art Panels & Safe Zones
 
-All 9 custom sheets live in `games/nightline/assets/`:
+All 11 custom sheets live in `games/nightline/assets/`:
 - `fighters.png` (`800×432`, 6×10 cells of `80×72`, anchor `(36, 67)`, `extra_hero_frames: true`)
+- `juno.png` and `dex.png` (`800×144` each, ground poses on row 0 and aerial, Special and extra poses on row 1)
 - `hud.png` (`128×64`, ASCII 32–95 font + solid swatch + Cyber Med-Kit heal pickup + Golden Arcade Cyber-Coin bonus pickup)
 - `line9_sky.png` (`720×270`) & `line9_road.png` (`480×270`, seamless horizontal tile)
 - `arcade_sky.png` (`720×270`) & `arcade_road.png` (`480×270`, seamless horizontal tile)
 - `menus.png` (`480×1080`, 4 stacked `480×270` background panels with layered live UI safe zones):
-  - **Title (row 0, `y = 0..270`):** keep lower-center `x = 130..350, y = 148..232` clear for the interactive menu list and bottom strip `y = 240..264` clear for the hint bar.
+  - **Title (row 0, `y = 0..270`)** shows Juno, Kai and Dex from left to right above the NIGHTLINE logo and Line 09 tagline. Keep the lower center `x = 130..350, y = 148..232` clear for the interactive menu list and the bottom strip `y = 240..264` clear for the hint bar.
   - **Pause (row 1, `y = 270..540`):** keep center card `x = 96..384, y = 74..206` low-clutter for the live pause menu box.
   - **Victory (row 2, `y = 540..810`):** keep center/lower card `x = 96..384, y = 96..210` clear for live score & end menu.
   - **Defeat (row 3, `y = 810..1080`):** keep center/lower card `x = 96..384, y = 96..210` clear for live score & end menu.
 - `story.png` (`480×540`, 2 stacked `480×270` panels):
-  - **Panel 0 (`y = 0..270`):** Kai wears his midnight courier jacket and cyan forearm wraps as he faces the sparking Line 9 breaker. Keep the bottom band `y = 186..254` dark behind the dialog box.
+  - **Panel 0 (`y = 0..270`):** Juno, Kai and Dex face the sparking Line 9 breaker together. Keep the bottom band `y = 186..254` dark behind the dialog box.
   - **Panel 1 (`y = 270..540`):** Restored Neon Arcade skyline / rooftop deck; keep bottom band `y = 186..254` dark/calm behind the dialog box.
 - `portraits.png` (`288×48`, 6 cells of `48×48`, `>= 1 px` transparent border padding; see Section 3 mapping).
 
@@ -121,7 +138,7 @@ All 9 custom sheets live in `games/nightline/assets/`:
 Explicitly **out of scope** for this reference showcase:
 - More than 2 stages (larger 4–8+ stage campaigns belong in a dedicated fork/repository).
 - Weapons, grabs/throws, interactive destructible props, shops, or RPG upgrades.
-- Local/online multiplayer or alternate playable heroes.
+- Local/online multiplayer.
 - Audio/music synthesis or streaming playback.
 - Bespoke physics or simulation branches under `engine/`.
 

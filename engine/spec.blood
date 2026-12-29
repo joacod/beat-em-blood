@@ -159,6 +159,7 @@ pub struct Hero {
     unlock_stage: i32 = 0
     extra_frames: bool = false
     portrait: i32 = -1
+    dialog: Option<fn(move DialogTrigger) -> DialogScene> = .None
 }
 
 pub struct Game {
@@ -269,7 +270,7 @@ pub fn Game.encounter_info(g: Game, stage_index: i32, wave_index: i32) -> Encoun
     f(stage_index, wave_index)
 }
 
-pub fn Game.dialog_info(g: Game, trigger: DialogTrigger) -> DialogScene {
+pub fn Game.dialog_info(g: Game, trigger: DialogTrigger, hero_index: u64 = 0) -> DialogScene {
     let owned: DialogTrigger = match trigger {
         .Opening => .Opening
         .StageClear { stage } => .StageClear { stage }
@@ -277,5 +278,15 @@ pub fn Game.dialog_info(g: Game, trigger: DialogTrigger) -> DialogScene {
         .Ending => .Ending
     }
     let f = g.dialog
-    f(move owned)
+    if hero_index > 0 {
+        if g.allies[hero_index - 1].dialog is .Some(script) { f = script }
+    }
+    let scene = f(move owned)
+    for beat in mut scene.beats {
+        if beat.hero {
+            beat.speaker = g.hero_name(hero_index).to_owned()
+            if hero_index > 0 { beat.portrait = g.allies[hero_index - 1].portrait }
+        }
+    }
+    move scene
 }

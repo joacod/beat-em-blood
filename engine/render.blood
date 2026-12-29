@@ -570,7 +570,7 @@ priv fn Screen.end_menu(mut s: Screen, g: Game, w: World, has_art: bool) {
 }
 
 priv fn Screen.dialog_screen(mut s: Screen, g: Game, w: World, st: Stage, st_idx: i32, cam: i32) {
-    let sc = g.dialog_info(w.dialog_trigger)
+    let sc = g.dialog_info(w.dialog_trigger, w.hero_index)
     let is_preboss = w.dialog_trigger is .PreBoss { .. }
     if is_preboss {
         s.play_layer(g, w, cam)
@@ -600,12 +600,7 @@ priv fn Screen.dialog_screen(mut s: Screen, g: Game, w: World, st: Stage, st_idx
     let idx = std.num.clamp<i32>(w.dialog_index, 0, count - 1)
     let beat = sc.beats[idx.to_u64()]
     let accent = if is_preboss { g.palette.red } else { g.palette.aqua }
-    if beat.hero {
-        let portrait = if w.hero_index == 0 { beat.portrait } else { g.allies[w.hero_index - 1].portrait }
-        s.draw_dialog_box(g, g.hero_name(w.hero_index), portrait, beat.line1, beat.line2, idx, count, accent)
-    } else {
-        s.draw_dialog_box(g, beat.speaker, beat.portrait, beat.line1, beat.line2, idx, count, accent)
-    }
+    s.draw_dialog_box(g, beat.speaker, beat.portrait, beat.line1, beat.line2, idx, count, accent)
 }
 
 priv fn Screen.draw_dialog_box(mut s: Screen, g: Game, speaker: str, portrait: i32,

@@ -200,7 +200,8 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.En
             let st_idx = beat.engine.arg_i32(args, "--stage", 0)
             let wv_idx = beat.engine.arg_i32(args, "--wave", 0)
             let out = beat.engine.arg_value(args, "--out") ?? "preview.png"
-            let w = beat.engine.setup_scene(g, scene, st_idx, wv_idx, beat.engine.arg_i32(args, "--hero", 0))
+            let w = beat.engine.setup_scene(g, scene, st_idx, wv_idx,
+                beat.engine.arg_i32(args, "--hero", 0), beat.engine.arg_i32(args, "--beat", 0))
             s.draw(g, w)
             return snapshot(mut s, out)?
         }

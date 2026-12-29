@@ -18,7 +18,8 @@ pub fn arg_i32(args: [str], flag: str, fallback: i32) -> i32 {
     parsed.to_i32()
 }
 
-pub fn setup_scene(g: Game, scene: str, stage_index: i32, wave_index: i32, hero_index: i32 = 0) -> World {
+pub fn setup_scene(g: Game, scene: str, stage_index: i32, wave_index: i32,
+    hero_index: i32 = 0, beat_index: i32 = 0) -> World {
     let st_idx = std.num.clamp<i32>(stage_index, 0, g.stages - 1)
     let st = g.stage_info(st_idx)
     let w_idx = std.num.clamp<i32>(wave_index, 0, std.num.max<i32>(0, st.waves - 1))
@@ -39,10 +40,12 @@ pub fn setup_scene(g: Game, scene: str, stage_index: i32, wave_index: i32, hero_
         w.mode = .Story
         return w
     }
-    if scene == "dialog" {
+    if scene == "dialog" || scene == "intermission" || scene == "ending" {
         w.mode = .Dialog
-        w.dialog_trigger = .Opening
-        w.dialog_index = 0
+        w.stage = st_idx
+        w.dialog_trigger = if scene == "intermission" { .StageClear { stage: st_idx } }
+            else if scene == "ending" { .Ending } else { .Opening }
+        w.dialog_index = beat_index
         return w
     }
     spawn_wave(g, mut w, st_idx, w_idx)
@@ -53,7 +56,7 @@ pub fn setup_scene(g: Game, scene: str, stage_index: i32, wave_index: i32, hero_
     if scene == "boss_intro" {
         w.dialog_seen_boss = true
         w.dialog_trigger = .PreBoss { stage: st_idx, wave: w_idx }
-        w.dialog_index = 0
+        w.dialog_index = beat_index
         w.mode = .Dialog
         return w
     }

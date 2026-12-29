@@ -150,111 +150,83 @@ priv fn encounter(stage_index: i32, wave_index: i32) -> beat.engine.Encounter {
     }
 }
 
-priv fn dialog(move trigger: beat.engine.DialogTrigger) -> beat.engine.DialogScene {
+@derive(Copy)
+priv enum Courier { Kai, Juno, Dex }
+
+priv fn reply(move line1: str, move line2: str) -> beat.engine.DialogBeat {
+    beat.engine.DialogBeat { hero: true, portrait: 0, line1: move line1, line2: move line2 }
+}
+
+priv fn exchange(panel: i32, move call: beat.engine.DialogBeat, move answer: beat.engine.DialogBeat) -> beat.engine.DialogScene {
+    beat.engine.DialogScene {
+        count: 2, panel,
+        beats: [move call, move answer, beat.engine.DialogBeat {}, beat.engine.DialogBeat {}]
+    }
+}
+
+priv fn script(trigger: beat.engine.DialogTrigger, courier: Courier) -> beat.engine.DialogScene {
     match trigger {
-        .Opening => beat.engine.DialogScene {
-            count: 2,
-            panel: 0,
-            beats: [
-                beat.engine.DialogBeat {
-                    speaker: "MIRA",
-                    portrait: 2,
-                    line1: "KAI! STATIC JUST KILLED LINE 9 POWER.",
-                    line2: "THEY ARE WIPING THE ARCADE SERVERS!"
-                },
-                beat.engine.DialogBeat {
-                    speaker: "KAI",
-                    portrait: 0,
-                    line1: "NOT ON MY SHIFT. STAY ON COMMS.",
-                    line2: "I WILL PUNCH THROUGH TO THE ROOF."
-                },
-                beat.engine.DialogBeat {},
-                beat.engine.DialogBeat {}
-            ]
-        }
-        .PreBoss { stage: 0, wave: 2 } => beat.engine.DialogScene {
-            count: 2,
-            panel: -1,
-            beats: [
-                beat.engine.DialogBeat {
-                    speaker: "CONDUCTOR VOLT",
-                    portrait: 3,
-                    line1: "NO TICKET, NO PASSAGE, COURIER.",
-                    line2: "KILOWATT OWNS EVERY TRACK TONIGHT."
-                },
-                beat.engine.DialogBeat {
-                    speaker: "KAI",
-                    portrait: 1,
-                    line1: "GOOD THING I WALKED DOWN HERE.",
-                    line2: "STEP OFF THE PLATFORM, VOLT!"
-                },
-                beat.engine.DialogBeat {},
-                beat.engine.DialogBeat {}
-            ]
-        }
-        .StageClear { stage: 0 } => beat.engine.DialogScene {
-            count: 2,
-            panel: 1,
-            beats: [
-                beat.engine.DialogBeat {
-                    speaker: "MIRA",
-                    portrait: 2,
-                    line1: "LINE 9 RELAYS ARE BACK ONLINE!",
-                    line2: "KILOWATT LOCKED DOWN NEON ARCADE."
-                },
-                beat.engine.DialogBeat {
-                    speaker: "KAI",
-                    portrait: 0,
-                    line1: "ONE MORE CLIMB TO THE ROOFTOP DECK.",
-                    line2: "KEEP THE CABINETS WARM FOR ME."
-                },
-                beat.engine.DialogBeat {},
-                beat.engine.DialogBeat {}
-            ]
-        }
-        .PreBoss { stage: 1, wave: 2 } => beat.engine.DialogScene {
-            count: 2,
-            panel: -1,
-            beats: [
-                beat.engine.DialogBeat {
-                    speaker: "DJ KILOWATT",
-                    portrait: 4,
-                    line1: "WELCOME TO THE MAIN STAGE, KID.",
-                    line2: "THIS WHOLE DISTRICT DROPS AT MIDNIGHT!"
-                },
-                beat.engine.DialogBeat {
-                    speaker: "KAI",
-                    portrait: 1,
-                    line1: "YOUR SET IS OVER, KILOWATT.",
-                    line2: "TIME TO PULL YOUR PLUG!"
-                },
-                beat.engine.DialogBeat {},
-                beat.engine.DialogBeat {}
-            ]
-        }
-        .Ending => beat.engine.DialogScene {
-            count: 2,
-            panel: 1,
-            beats: [
-                beat.engine.DialogBeat {
-                    speaker: "MIRA",
-                    portrait: 2,
-                    line1: "ROOFTOP BREAKER TRIPPED! WE ARE LIVE!",
-                    line2: "EVERY SCREEN ON LINE 9 JUST LIT UP."
-                },
-                beat.engine.DialogBeat {
-                    speaker: "KAI",
-                    portrait: 1,
-                    line1: "MIDNIGHT CIRCUIT IS OPEN FOR BUSINESS.",
-                    line2: "NEXT ROUND IS ON THE HOUSE."
-                },
-                beat.engine.DialogBeat {},
-                beat.engine.DialogBeat {}
-            ]
-        }
+        .Opening => exchange(0, beat.engine.DialogBeat {
+            speaker: "MIRA", portrait: 2,
+            line1: "STATIC CUT POWER TO LINE 9!",
+            line2: "THEY'RE WIPING THE ARCADE SERVERS!"
+        }, match courier {
+            .Kai => reply("NOT ON MY SHIFT. I'LL TAKE POINT.", "MIRA, TALK ME THROUGH TO THE ROOF.")
+            .Juno => reply("MY HIGH SCORE IS ON THAT SERVER!", "I'VE GOT THE LEAD. KEEP UP!")
+            .Dex => reply("I'LL CLEAR THE PLATFORM.", "YOU TWO GET THOSE PEOPLE OUT.")
+        })
+        .PreBoss { stage: 0, wave: 2 } => exchange(-1, beat.engine.DialogBeat {
+            speaker: "CONDUCTOR VOLT", portrait: 3,
+            line1: "NO TICKET, NO PASSAGE, COURIER.",
+            line2: "KILOWATT OWNS EVERY TRACK TONIGHT."
+        }, match courier {
+            .Kai => reply("GOOD THING I WALKED DOWN HERE.", "STEP OFF THE PLATFORM, VOLT!")
+            .Juno => reply("CHECK THE REPLAY, VOLT.", "I JUMPED THE TURNSTILE.")
+            .Dex => reply("THAT TRAIN'S FULL OF PEOPLE.", "OPEN THE DOORS, VOLT.")
+        })
+        .StageClear { stage: 0 } => exchange(1, beat.engine.DialogBeat {
+            speaker: "MIRA", portrait: 2,
+            line1: "LINE 9 RELAYS ARE BACK ONLINE!",
+            line2: "REGROUP ON THE NEON ARCADE ROOF."
+        }, match courier {
+            .Kai => reply("ONE MORE CLIMB TO THE ROOFTOP DECK.", "KEEP THE CABINETS WARM FOR ME.")
+            .Juno => reply("LAST ONE UP BUYS THE TOKENS.", "AND NO TAKING THE LIFT!")
+            .Dex => reply("LAST TRAIN'S CLEAR. EVERYONE'S SAFE.", "MEET YOU BY THE BREAKER.")
+        })
+        .PreBoss { stage: 1, wave: 2 } => exchange(-1, beat.engine.DialogBeat {
+            speaker: "DJ KILOWATT", portrait: 4,
+            line1: "WELCOME TO THE MAIN STAGE, KID.",
+            line2: "THIS WHOLE DISTRICT DROPS AT MIDNIGHT!"
+        }, match courier {
+            .Kai => reply("YOUR SET IS OVER, KILOWATT.", "TIME TO PULL YOUR PLUG!")
+            .Juno => reply("YOU WANT YOUR NAME IN LIGHTS?", "BEAT MY SCORE LIKE EVERYONE ELSE.")
+            .Dex => reply("SEE THOSE WINDOWS ACROSS THE TRACKS?", "THAT'S MY BLOCK. THE LIGHTS STAY ON.")
+        })
+        .Ending => exchange(1, beat.engine.DialogBeat {
+            speaker: "MIRA", portrait: 2,
+            line1: "ROOFTOP BREAKER TRIPPED! WE ARE LIVE!",
+            line2: "EVERY SCREEN ON LINE 9 JUST LIT UP."
+        }, match courier {
+            .Kai => reply("MIDNIGHT CIRCUIT IS OPEN FOR BUSINESS.", "NEXT ROUND IS ON THE HOUSE.")
+            .Juno => reply("THERE IT IS. JUN. TOP OF THE BOARD.", "WHO'S GOT A TOKEN?")
+            .Dex => reply("I CAN SEE MY KITCHEN LIGHT FROM HERE.", "BETTER GET HOME BEFORE DINNER'S COLD.")
+        })
         _ => beat.engine.DialogScene {}
     }
 }
+
+priv fn dialog(move trigger: beat.engine.DialogTrigger) -> beat.engine.DialogScene {
+    script(trigger, .Kai)
+}
+
+priv fn juno_dialog(move trigger: beat.engine.DialogTrigger) -> beat.engine.DialogScene {
+    script(trigger, .Juno)
+}
+
+priv fn dex_dialog(move trigger: beat.engine.DialogTrigger) -> beat.engine.DialogScene {
+    script(trigger, .Dex)
+}
+
 
 pub fn game() -> beat.engine.Game {
     beat.engine.Game {
@@ -291,6 +263,17 @@ pub fn game() -> beat.engine.Game {
             portraits: "games/nightline/assets/portraits.png",
             extra_hero_frames: true
         },
+        allies: [
+            beat.engine.Hero {
+                name: "JUNO", sheet: "games/nightline/assets/juno.png",
+                extra_frames: true, portrait: 1, dialog: .Some(juno_dialog)
+            },
+            beat.engine.Hero {
+                name: "DEX", sheet: "games/nightline/assets/dex.png",
+                extra_frames: true, portrait: 5, dialog: .Some(dex_dialog)
+            }
+        ],
+        reselect_each_stage: true,
         stages: 2,
         move_data,
         fighter,

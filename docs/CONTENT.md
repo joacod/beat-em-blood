@@ -26,7 +26,7 @@ Keep visible text uppercase ASCII (`32..95`) to match `hud.png`, and keep lines 
 
 ## Playable heroes
 
-The lead always uses `copy.hero_label` and the hero rows of `fighters.png`. Omit `allies` to follow Nightline's single-hero flow. For two to four playable characters, add one to three entries to `Game`. [Breakwater](../games/breakwater/content.blood) starts with Reef and Piper, then Rivet joins at the Freight Yard.
+The lead always uses `copy.hero_label` and the hero rows of `fighters.png`. Omit `allies` for a single-hero story. For two to four playable characters, add one to three entries to `Game`. [Breakwater](../games/breakwater/content.blood) starts with Reef and Piper, then Rivet joins at the Freight Yard. [Nightline](../games/nightline/content.blood) offers all three couriers from the start and enables `reselect_each_stage` for a handoff at the rooftop.
 
 ```blood
 allies: [
@@ -40,6 +40,9 @@ allies: [
 - Keep names, including `hero_label`, to 1–9 uppercase HUD characters. Slot `0` is the lead and slots `1..3` follow list order. Every choice uses fighter `0` for HP, speed, moves, hit timing, reach, and depth. Switching preserves the score and applies the usual stage heal once.
 - Each ally needs an **800 × 144** PNG. Copy the layout of rows `0` and `3` of the main sheet into rows `0` and `1` respectively. Supply original art for every pose using the same foot anchor and transparent padding. Set `extra_frames: true` only when the last three cells contain alternate idle, victory, and ready poses.
 - For a speaking player, use `DialogBeat { hero: true, portrait: 0, line1: "LET'S GO!" }`. The selected name replaces the speaker. The lead uses the beat's portrait and each ally uses its own `Hero.portrait` index (`-1` by default for no portrait). Other beats keep their authored speakers.
+- Allies inherit `Game.dialog` unless you supply a complete script with the same signature, such as `dialog: .Some(juno_dialog)` on `Hero`. An empty scene in that script uses the usual empty-scene behavior. Nightline shares each radio call and gives the active courier a distinct reply. The crew appears together in panel 0, so the same art works for all three. The outgoing courier speaks through the stage-clear scene before any switch.
+
+To check a specific reply, run `./beat --demo --snapshot --scene dialog --hero 1 --beat 1 --out juno.png`. Both indices start at zero. Try `--scene intermission --stage 0`, `--scene boss_intro --stage 1 --wave 2` or `--scene ending --stage 1` for later exchanges.
 
 Preview with `./beat --snapshot --scene heroes --stage 1 --hero 2 --out select.png`, or use `--scene play` to check the HUD. A locked or unavailable snapshot choice falls back to the lead. Inspect the entire ally sheet with `./beat --contact-sheet --hero 2 --out rivet.png`. To regenerate only Breakwater's two ally sheets, run `blood --frozen run beat.art.main -- --allies`. Back up custom versions of `piper.png` and `rivet.png` first.
 

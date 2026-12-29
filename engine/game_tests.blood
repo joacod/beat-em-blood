@@ -166,6 +166,40 @@ priv fn fixture_dialog_game() -> Game {
     g
 }
 
+priv fn short_opening(move trigger: DialogTrigger) -> DialogScene {
+    if trigger is .Opening {
+        return DialogScene {
+            count: 1, beats: [
+                DialogBeat { hero: true, line1: "MY TURN." },
+                DialogBeat {}, DialogBeat {}, DialogBeat {}
+            ]
+        }
+    }
+    DialogScene {}
+}
+
+test "the selected script controls scene length and empty scenes, with shared dialog by default" {
+    let g = fixture_dialog_game()
+    g.allies = [
+        Hero { name: "A", sheet: "a.png", portrait: 5, dialog: .Some(short_opening) },
+        Hero { name: "B", sheet: "b.png" }
+    ]
+    assert g.dialog_info(.Opening, 2).count == 2
+    let w = fresh(g)
+    let p = Pad {}
+    toggle(g, mut w, mut p, true)
+    menu_input(g, mut w, mut p, .Right)
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .Dialog && w.hero_index == 1
+    let opening = g.dialog_info(w.dialog_trigger, w.hero_index)
+    assert opening.beats[0].speaker == "A" && opening.beats[0].portrait == 5
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .Play
+    spawn_wave(g, mut w, 0, 2)
+    step(g, mut w, mut p)
+    assert w.mode == .Play && w.dialog_seen_boss
+}
+
 test "interactive menus handle wrap, stage select, controls, restart and quit" {
     let g = fixture_game()
     let w = fresh(g)
