@@ -34,9 +34,8 @@ priv fn stage(index: i32) -> beat.engine.Stage {
         return beat.engine.Stage {
             name: "LINE 9 SUBWAY",
             district: "L I N E   0 9",
-            // Temporary Phase 3 placeholder assets; replaced by games/nightline/assets/* in Phase 4.
-            sky: "games/breakwater/assets/harbor.png",
-            road: "games/breakwater/assets/pier.png",
+            sky: "games/nightline/assets/line9_sky.png",
+            road: "games/nightline/assets/line9_road.png",
             waves: 3,
             intro_title: "STAGE 1: LINE 9",
             intro_line: "STATIC SYNDICATE JAMMED THE LAST TRAIN.",
@@ -46,9 +45,8 @@ priv fn stage(index: i32) -> beat.engine.Stage {
     beat.engine.Stage {
         name: "NEON ARCADE",
         district: "A R C A D E   0 4",
-        // Temporary Phase 3 placeholder assets; replaced by games/nightline/assets/* in Phase 4.
-        sky: "games/breakwater/assets/yard_sky.png",
-        road: "games/breakwater/assets/yard_road.png",
+        sky: "games/nightline/assets/arcade_sky.png",
+        road: "games/nightline/assets/arcade_road.png",
         waves: 3,
         intro_title: "STAGE 2: NEON ARCADE",
         intro_line: "KILOWATT RIGGED THE ROOFTOP GRID.",
@@ -285,14 +283,13 @@ pub fn game() -> beat.engine.Game {
             white: 0xffffff
         },
         rules: rules(),
-        // Temporary Phase 3 placeholders; Phase 4 swaps all sheets to games/nightline/assets/*.
         assets: beat.engine.AssetPaths {
-            cast: "games/breakwater/assets/fighters.png",
-            ui_sheet: "games/breakwater/assets/hud.png",
-            menus: "",
-            story: "",
-            portraits: "",
-            extra_hero_frames: false
+            cast: "games/nightline/assets/fighters.png",
+            ui_sheet: "games/nightline/assets/hud.png",
+            menus: "games/nightline/assets/menus.png",
+            story: "games/nightline/assets/story.png",
+            portraits: "games/nightline/assets/portraits.png",
+            extra_hero_frames: true
         },
         stages: 2,
         move_data,

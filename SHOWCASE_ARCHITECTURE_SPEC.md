@@ -12,7 +12,7 @@
 | 1 | Engine/Game Decoupling (`Game` Cartridge & Folder Split) | `[x]` Complete | Autonomous | Decoupled `engine/` + `games/breakwater/`; `Game.bake()` caches `moves`/`fighters` (bench `66.04` -> `70.80 ns/iter`, RSS `1.6` -> `1.5 MiB`); fixed `--smoke` to be mode-driven; Blood `0.0.26` stored `fn` fields bound via local before calling |
 | 2 | Generic Presentation Upgrades (Menus, Portrait Dialogs & VFX Juice) | `[x]` Complete | Autonomous | Interactive menus + layered `menus.png` + pixel chevrons; `Mode.Dialog` + `DialogTrigger`/`DialogScene` + `portraits.png` validation; `[Vfx; 8]` ring buffer + `vfx_live` + `Actor.flash: u8` (`<= 64B`) + `IdleArt` extra hero frames; 0 lint findings, 33/33 tests pass, `bench_fight` `76.01 ns/iter` (p95 `87.50`, RSS `1.5 MiB`). Blood `0.0.26` notes: `Game.dialog` has no `fn` default and uses `fn(move DialogTrigger) -> DialogScene` to avoid `view_escapes`; `test` forbids `needs`/`Stdio` layers so `portrait_padding_issues` is tested directly in memory. |
 | 3 | Showcase Story, Game Bible & Playable Content (`games/<showcase>/`) | `[x]` Complete | Interactive pick or autonomous | **NIGHTLINE** (`id: "nightline"`, title: `"NIGHTLINE"`, Midnight Neon Subway & Arcade). Neon palette (`cream 0xf3e8ff`, `gold 0xffe14d`, `aqua 0x22f2ff`, `red 0xff2a85`, `navy 0x090717`, `bar_bg 0x1e1336`); 2 stages (`LINE 9 SUBWAY` → `NEON ARCADE`) with 5 dialog triggers (`Opening`, `PreBoss(0,2)`, `StageClear(0)`, `PreBoss(1,2)`, `Ending`) & 6 planned portraits (`0..5`: KAI ×2, MIRA, CONDUCTOR VOLT, DJ KILOWATT ×2); `--demo` wired; 34/34 tests pass (zero-alloc `@budget` on both games). Temporary Breakwater placeholder assets ready for Phase 4 replacement under `games/nightline/assets/`. Note: `run_playtest` resets `stage_start` on any `Dialog -> Play` exit, so per-stage log reflects post-boss time (total run `3078` ticks). |
-| 4 | Showcase Pixel-Art Asset Production & Visual Polish (`games/<showcase>/assets/`) | `[ ]` Pending | Autonomous (hybrid pipeline) | |
+| 4 | Showcase Pixel-Art Asset Production & Visual Polish (`games/<showcase>/assets/`) | `[x]` Complete | Autonomous (hybrid pipeline) | Produced all 9 custom Nightline pixel-art sheets under `games/nightline/assets/` (`372K` total): AI-illustrated `line9_sky.png` (58K), `arcade_sky.png` (52K), `story.png` (73K), `menus.png` (101K with stamped neon pixel headers & safe zones), and `portraits.png` (8.5K, 6 framed `48x48` busts; cell `5` overdrive variant derived from cell `4` after image-gen quota hit), plus pure-Python seamless `line9_road.png` (11K), `arcade_road.png` (13K), 60-frame shaded `fighters.png` (29K, `extra_hero_frames: true`), and `hud.png` (735B). Indexed PNGs accepted cleanly by libpng. Visual audit notes (minor engine quirks, left untouched for Phase 4): `boss_bar` text ghosts slightly through `draw_dialog_box` (`alpha = 0.94`) during `.PreBoss` dialog; `--scene stage_clear` renders raw `story.png` panel 1 because `Screen.draw` returns early when `s.story_art(next_idx)` succeeds (actual Nightline play uses `Mode.Dialog` for `.StageClear`). |
 | 5 | Docs, Rules, Skills & Templates Alignment | `[ ]` Pending | Autonomous | |
 | 6 | Final Verification, Cleanup & Spec Removal | `[ ]` Pending | Autonomous | Deletes this file |
 
@@ -323,15 +323,15 @@ Produce real, cohesive indie-arcade pixel art matching `games/<showcase>/GAME_BI
 *(Alternative if the user asks during Phase 4: pure procedural high-craft pixel art in code, or integrating user-supplied Aseprite/CC0 sheets.)*
 
 ### Phase 4 Exit Gate (Both Games)
-- [ ] `games/<showcase>/content.blood` points exclusively to `games/<showcase>/assets/*` (all 9 custom sheets: `fighters.png`, Stage 0 & Stage 1 `sky` + `road`, `hud.png`, `menus.png`, `story.png`, `portraits.png`).
-- [ ] `du -sh games/<showcase>/assets/` stays compact (~150–400 KB).
-- [ ] `./beat --demo --validate-assets` passes (all dimensions, padding, bounds, `menus.png`, `story.png`, `portraits.png`).
-- [ ] `./beat --demo --contact-sheet --out contact_sheet.png` visually audited via `read_file` (feet on green line, `(36, 67)` magenta anchor, reach bars aligned, zero clipped limbs).
-- [ ] `--snapshot` captures visually audited via `read_file` for `<showcase>`:
+- [x] `games/<showcase>/content.blood` points exclusively to `games/<showcase>/assets/*` (all 9 custom sheets: `fighters.png`, Stage 0 & Stage 1 `sky` + `road`, `hud.png`, `menus.png`, `story.png`, `portraits.png`).
+- [x] `du -sh games/<showcase>/assets/` stays compact (~150–400 KB).
+- [x] `./beat --demo --validate-assets` passes (all dimensions, padding, bounds, `menus.png`, `story.png`, `portraits.png`).
+- [x] `./beat --demo --contact-sheet --out contact_sheet.png` visually audited via `read_file` (feet on green line, `(36, 67)` magenta anchor, reach bars aligned, zero clipped limbs).
+- [x] `--snapshot` captures visually audited via `read_file` for `<showcase>`:
   - `title`, `story` / `dialog`, `play` (stage 0 wave 0), `boss_intro` / `play` (stage 0 wave 2), `pause`, `stage_clear`, `play` (stage 1 wave 0), `play` (stage 1 wave 2), `won`, `lost`.
-- [ ] Delete temporary `contact_sheet.png` and `s_*.png` captures after audit.
-- [ ] `./beat --demo --playtest`, `./beat --demo --smoke`, `./beat --playtest`, and `./beat --smoke` pass.
-- [ ] `blood --frozen check`, `blood --frozen lint`, `blood --frozen test --release`, and `blood --frozen build -o beat` pass.
+- [x] Delete temporary `contact_sheet.png` and `s_*.png` captures after audit.
+- [x] `./beat --demo --playtest`, `./beat --demo --smoke`, `./beat --playtest`, and `./beat --smoke` pass.
+- [x] `blood --frozen check`, `blood --frozen lint`, `blood --frozen test --release`, and `blood --frozen build -o beat` pass.
 
 ---
 
