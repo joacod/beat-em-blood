@@ -28,4 +28,4 @@ Use the skill's native checks for visual or input changes. For documentation alo
 
 Leave [README.md](README.md) alone by default. Edit it only when explicitly requested or when a change makes its description, requirements, launch steps, controls or links inaccurate or incomplete. Make the smallest necessary correction. Keep agent instructions, Blood tutorials, implementation notes and benchmark results out of it.
 
-Keep asset and tuning details in [docs/CONTENT.md](docs/CONTENT.md) and architectural decisions in the [engine specification](BEAT_EM_UP_ENGINE_SPEC.md). Update the relevant guide when its contract changes.
+Keep asset and tuning details in [docs/CONTENT.md](docs/CONTENT.md) and architectural decisions in the [architecture guide](docs/ARCHITECTURE.md). Update the relevant guide when its contract changes.

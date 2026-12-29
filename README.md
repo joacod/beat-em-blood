@@ -27,4 +27,4 @@ For later runs, just use `./beat` from the same directory.
 
 Line up your feet with an opponent’s to land a hit. When **!** appears, dodge or interrupt their attack. Follow **GO** to the next fight.
 
-[Make your own game](docs/CONTENT.md) · [Engine design](BEAT_EM_UP_ENGINE_SPEC.md) · [MIT license](LICENSE)
+[Make your own game](docs/CONTENT.md) · [Engine design](docs/ARCHITECTURE.md) · [MIT license](LICENSE)
