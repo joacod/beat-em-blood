@@ -34,7 +34,7 @@ All five stages have a working increment in this checkout.
 | Combat | [combat.blood](combat.blood) resolves player hits first, allowing interruption. [combat_tests.blood](combat_tests.blood) covers timing boundaries, multiple targets, hit stop, combo buffering, dodge and KO. |
 | Presentation | [render.blood](render.blood) builds clipped, foot-sorted image instances from PNGs created by [art.blood](art.blood). [render_tests.blood](render_tests.blood) exercises animation, letterboxing, menu overrides and frame buffer reuse. [Gameplay capture](docs/breakwater.png) came from Metal readback. |
 | Complete run | [game.blood](game.blood) owns flow and encounter gates. [content.blood](content.blood) holds typed game data. [game_tests.blood](game_tests.blood) exercises input routing, pause, loss, items, retry and an input-only win. |
-| Handoff | [README](README.md) documents playback, the asset contract and validation commands. [bench.blood](bench.blood) supplies a repeatable fight workload. |
+| Handoff | The [README](README.md) covers play, the [content guide](docs/CONTENT.md) covers assets and tuning, and [AGENTS.md](AGENTS.md) lists verification steps. [bench.blood](bench.blood) supplies a repeatable fight workload. |
 
 ### Local measurements
 
