@@ -54,11 +54,27 @@ priv fn route(g: beat.engine.Game, mut w: beat.engine.World, mut pad: beat.engin
     if ev.kind == ui.engine.EV_BLUR {
         if w.mode == .Play { beat.engine.toggle(g, mut w, mut pad, false) }
         pad = beat.engine.Pad {}
-    } else if ev.kind == ui.engine.EV_KEY && (ev.mods & ui.engine.MOD_REPEAT) == 0 &&
-        (ev.a == ui.engine.HOST_KEY_ENTER || ev.a == ui.engine.HOST_KEY_ESCAPE) {
-        beat.engine.toggle(g, mut w, mut pad, ev.a == ui.engine.HOST_KEY_ENTER)
-    } else if w.mode == .Play {
-        key(mut pad, ev)
+        return
+    }
+    if w.mode == .Play {
+        if ev.kind == ui.engine.EV_KEY && (ev.mods & ui.engine.MOD_REPEAT) == 0 &&
+            (ev.a == ui.engine.HOST_KEY_ENTER || ev.a == ui.engine.HOST_KEY_ESCAPE) {
+            beat.engine.toggle(g, mut w, mut pad, ev.a == ui.engine.HOST_KEY_ENTER)
+        } else {
+            key(mut pad, ev)
+        }
+        return
+    }
+    if ev.kind == ui.engine.EV_KEY && (ev.mods & ui.engine.MOD_REPEAT) == 0 {
+        if ev.a == ui.engine.HOST_KEY_UP { beat.engine.menu_input(g, mut w, mut pad, .Up) }
+        else if ev.a == ui.engine.HOST_KEY_DOWN { beat.engine.menu_input(g, mut w, mut pad, .Down) }
+        else if ev.a == ui.engine.HOST_KEY_LEFT { beat.engine.menu_input(g, mut w, mut pad, .Left) }
+        else if ev.a == ui.engine.HOST_KEY_RIGHT { beat.engine.menu_input(g, mut w, mut pad, .Right) }
+        else if ev.a == ui.engine.HOST_KEY_ENTER { beat.engine.menu_input(g, mut w, mut pad, .Confirm) }
+        else if ev.a == ui.engine.HOST_KEY_ESCAPE { beat.engine.menu_input(g, mut w, mut pad, .Cancel) }
+    } else if (ev.kind == ui.engine.EV_TEXT || ev.kind == ui.engine.EV_COMMIT) &&
+        (ev.mods & (ui.engine.MOD_REPEAT | 13)) == 0 && (ev.b == 'z' || ev.b == 'Z') {
+        beat.engine.menu_input(g, mut w, mut pad, .Confirm)
     }
 }
 
@@ -70,7 +86,7 @@ priv fn play(g: beat.engine.Game, mut s: beat.engine.Screen, mut w: beat.engine.
     let submitted: u64 = 0
     let jumped = false
     let smoke_title = false
-    let smoke_story = false
+    let smoke_intro = false
     let smoke_play: u64 = 0
     let timer = beat.engine.Timer {}
     let pad = beat.engine.Pad {}
@@ -84,11 +100,14 @@ priv fn play(g: beat.engine.Game, mut s: beat.engine.Screen, mut w: beat.engine.
                 if w.mode == .Title && !smoke_title {
                     let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ENTER, 0)
                     smoke_title = true
-                } else if w.mode == .Story && !smoke_story {
+                } else if w.mode == .Story && !smoke_intro {
                     let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ENTER, 0)
-                    let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_RIGHT, 0)
-                    smoke_story = true
+                    smoke_intro = true
+                } else if w.mode == .Dialog && !smoke_intro {
+                    let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ESCAPE, 0)
+                    smoke_intro = true
                 } else if w.mode == .Play {
+                    if smoke_play == 0 { let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_RIGHT, 0) }
                     if smoke_play == 10 { let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_SPACE, 0) }
                     if beat.engine.elevation(g, w.hero) > 0 { jumped = true }
                     if smoke_play == 27 { let _ = s.win.post_event(ui.engine.EV_KEY_UP, 0, ui.engine.HOST_KEY_RIGHT, 0) }
@@ -112,10 +131,18 @@ priv fn play(g: beat.engine.Game, mut s: beat.engine.Screen, mut w: beat.engine.
                 dirty = true
             }
             let before = w.mode
+            let before_cursor = w.menu_cursor
+            let before_sub = w.menu_sub
+            let before_stage = w.selected_stage
+            let before_dialog = w.dialog_index
             route(g, mut w, mut pad, ev)
+            if w.quit_requested { return 0 }
             if w.mode != before {
                 timer = beat.engine.Timer {}
                 last = std.sys.Clock.now()
+                dirty = true
+            } else if w.menu_cursor != before_cursor || w.menu_sub != before_sub ||
+                w.selected_stage != before_stage || w.dialog_index != before_dialog {
                 dirty = true
             }
         }

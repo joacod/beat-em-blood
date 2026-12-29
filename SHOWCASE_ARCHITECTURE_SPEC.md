@@ -10,7 +10,7 @@
 | Phase | Title | Status | Mode | Notes |
 | --- | --- | --- | --- | --- |
 | 1 | Engine/Game Decoupling (`Game` Cartridge & Folder Split) | `[x]` Complete | Autonomous | Decoupled `engine/` + `games/breakwater/`; `Game.bake()` caches `moves`/`fighters` (bench `66.04` -> `70.80 ns/iter`, RSS `1.6` -> `1.5 MiB`); fixed `--smoke` to be mode-driven; Blood `0.0.26` stored `fn` fields bound via local before calling |
-| 2 | Generic Presentation Upgrades (Menus, Portrait Dialogs & VFX Juice) | `[ ]` Pending | Autonomous | |
+| 2 | Generic Presentation Upgrades (Menus, Portrait Dialogs & VFX Juice) | `[x]` Complete | Autonomous | Interactive menus + layered `menus.png` + pixel chevrons; `Mode.Dialog` + `DialogTrigger`/`DialogScene` + `portraits.png` validation; `[Vfx; 8]` ring buffer + `vfx_live` + `Actor.flash: u8` (`<= 64B`) + `IdleArt` extra hero frames; 0 lint findings, 33/33 tests pass, `bench_fight` `76.01 ns/iter` (p95 `87.50`, RSS `1.5 MiB`). Blood `0.0.26` notes: `Game.dialog` has no `fn` default and uses `fn(move DialogTrigger) -> DialogScene` to avoid `view_escapes`; `test` forbids `needs`/`Stdio` layers so `portrait_padding_issues` is tested directly in memory. |
 | 3 | Showcase Story, Game Bible & Playable Content (`games/<showcase>/`) | `[ ]` Pending | Interactive pick or autonomous | Record chosen showcase ID/name & theme here |
 | 4 | Showcase Pixel-Art Asset Production & Visual Polish (`games/<showcase>/assets/`) | `[ ]` Pending | Autonomous (hybrid pipeline) | |
 | 5 | Docs, Rules, Skills & Templates Alignment | `[ ]` Pending | Autonomous | |
@@ -255,12 +255,12 @@ Close the real presentation gaps exposed by the engine audit so any game built o
    - Optionally allow games to declare `has_extra_hero_frames: bool = false` (or `AssetPaths` flag) so row-3 cells `7` (idle alt), `8` (victory pose), `9` (taunt/ready) are used when present and fall back to existing idle frames when absent.
 
 ### Phase 2 Exit Gate
-- [ ] Unit tests cover: menu cursor wrap/confirm/cancel/quit, `StageSelect`, `Controls` overlay, layered `menus.png` rendering (does NOT hide dynamic score/cursor).
-- [ ] Unit tests cover: dialog beat progression, `Esc` instant skip, empty-scene fallback, `portraits.png` validation, `dialog`/`boss_intro` snapshot scene setup.
-- [ ] Unit tests cover: VFX ring buffer wrap/lifetime, hit-flash/KO alpha, zero-alloc `@budget(max_heap_allocs: 0, max_buffer_copies: 0)` on `complete_run` and warmed `draw_frame` (including dialog & menu screens).
-- [ ] `blood --frozen check`, `blood --frozen lint`, `blood --frozen test --release`, `blood --frozen build -o beat` pass.
-- [ ] `./beat --validate-assets`, `./beat --playtest`, `./beat --smoke` pass.
-- [ ] Snapshots of Breakwater `title`, `story`, `play`, `pause`, `stage_clear`, `won`, `lost` visually inspected via `read_file` to confirm zero regressions and crisp interactive menus.
+- [x] Unit tests cover: menu cursor wrap/confirm/cancel/quit, `StageSelect`, `Controls` overlay, layered `menus.png` rendering (does NOT hide dynamic score/cursor).
+- [x] Unit tests cover: dialog beat progression, `Esc` instant skip, empty-scene fallback, `portraits.png` validation, `dialog`/`boss_intro` snapshot scene setup.
+- [x] Unit tests cover: VFX ring buffer wrap/lifetime, hit-flash/KO alpha, zero-alloc `@budget(max_heap_allocs: 0, max_buffer_copies: 0)` on `complete_run` and warmed `draw_frame` (including dialog & menu screens).
+- [x] `blood --frozen check`, `blood --frozen lint`, `blood --frozen test --release`, `blood --frozen build -o beat` pass.
+- [x] `./beat --validate-assets`, `./beat --playtest`, `./beat --smoke` pass.
+- [x] Snapshots of Breakwater `title`, `story`, `play`, `pause`, `stage_clear`, `won`, `lost` visually inspected via `read_file` to confirm zero regressions and crisp interactive menus.
 
 ---
 

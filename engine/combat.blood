@@ -26,6 +26,7 @@ priv fn recover(g: Game, mut a: Actor, lo: i32, hi: i32) {
         }
     }
     if a.invuln > 0 { a.invuln -= 1 }
+    if a.flash > 0 { a.flash -= 1 }
     if a.cooldown > 0 { a.cooldown -= 1 }
     if a.push != 0 {
         a.x = std.num.clamp(a.x + a.push, lo, hi)
@@ -47,6 +48,7 @@ priv fn control(g: Game, mut w: World, p: Pad) {
         w.hero.jump = 1
         w.hero.age = 0
         w.jump_buffer = 0
+        emit_vfx(mut w, .Dust, w.hero.x, w.hero.y, 10, w.hero.face < 0)
     }
     if w.hero.jump > 0 {
         let landing = g.rules.landing()
@@ -135,10 +137,12 @@ priv fn damage(g: Game, mut target: Actor, m: Move, face: i32) {
         target.push = face * m.force
         target.strike = .None
         target.invuln = 0
+        target.flash = 4
         return
     }
     if target.boss && !m.knockdown && target.armor > 0 {
         target.armor -= 1
+        target.flash = 6
         return
     }
     if m.knockdown {
@@ -148,6 +152,7 @@ priv fn damage(g: Game, mut target: Actor, m: Move, face: i32) {
         target.push = face * m.force
         target.strike = .None
         target.invuln = g.rules.down_ticks + g.rules.wake_invuln
+        target.flash = 4
         return
     }
     target.pose = .Hurt
@@ -155,13 +160,12 @@ priv fn damage(g: Game, mut target: Actor, m: Move, face: i32) {
     target.stun = m.stun
     target.push = face * m.force
     target.strike = .None
+    target.flash = 4
     if target.skin == 0 { target.invuln = std.num.max(target.invuln, g.rules.hurt_invuln) }
 }
 
-priv fn impact(mut w: World, x: i32, y: i32, freeze: i32) {
-    w.spark_x = x
-    w.spark_y = y - 32
-    w.spark = 6
+priv fn impact(mut w: World, x: i32, y: i32, freeze: i32, flip: bool = false) {
+    emit_vfx(mut w, .Spark, x, y - 32, 8, flip)
     w.stop = std.num.max(w.stop, freeze)
 }
 
@@ -188,10 +192,23 @@ pub fn fight(g: Game, mut w: World, p: Pad) {
         w.grace -= 1
         if w.grace == 0 { w.chain = 0 }
     }
-    if w.spark > 0 { w.spark -= 1 }
+    if w.vfx_live > 0 {
+        for i in 0u64..8u64 {
+            if w.vfx[i].kind == .None { continue }
+            w.vfx[i].age += 1
+            if w.vfx[i].age >= w.vfx[i].life {
+                w.vfx[i] = Vfx {}
+                w.vfx_live -= 1
+            }
+        }
+    }
     let lo = w.camera + 18
     let hi = w.gate - 18
+    let hero_was_air = w.hero.jump > 0 && w.hero.jump < g.rules.landing()
     recover(g, mut w.hero, lo, hi)
+    if hero_was_air && w.hero.jump == g.rules.landing() {
+        emit_vfx(mut w, .Dust, w.hero.x, w.hero.y, 10, w.hero.face < 0)
+    }
     control(g, mut w, p)
     if w.buffer > 0 { w.buffer -= 1 }
     if w.jump_buffer > 0 { w.jump_buffer -= 1 }
@@ -216,14 +233,20 @@ pub fn fight(g: Game, mut w: World, p: Pad) {
             w.chain += 1
             w.grace = 46
             w.score += if w.foes[i].hp == 0 { if w.foes[i].boss { 500 } else { 250 } } else { 50 }
-            impact(mut w, w.foes[i].x, w.foes[i].y, m.freeze)
+            impact(mut w, w.foes[i].x, w.foes[i].y, m.freeze, push_dir < 0)
+            if m.knockdown && (w.foes[i].pose == .Down || w.foes[i].pose == .Out) {
+                emit_vfx(mut w, .Thud, w.foes[i].x, w.foes[i].y, 12, push_dir < 0)
+            }
         }
         if w.hero.stun == 0 && connects(g, w.foes[i], w.hero, 1) {
             let m = g.move_info(w.foes[i].strike)
             w.foes[i].victims = 1
             damage(g, mut w.hero, m, w.foes[i].face)
             w.chain = 0
-            impact(mut w, w.hero.x, w.hero.y - elevation(g, w.hero), m.freeze)
+            impact(mut w, w.hero.x, w.hero.y - elevation(g, w.hero), m.freeze, w.foes[i].face < 0)
+            if m.knockdown && (w.hero.pose == .Down || w.hero.pose == .Out) {
+                emit_vfx(mut w, .Thud, w.hero.x, w.hero.y, 12, w.foes[i].face < 0)
+            }
         }
     }
 }

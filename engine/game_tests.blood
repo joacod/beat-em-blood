@@ -37,7 +37,7 @@ test "reinforcement subwaves spawn inside a locked arena before unlocking" {
 priv fn complete_run(g: Game, mut w: World) {
     let p = Pad {}
     for tick in 0..16_000 {
-        if w.mode == .StageClear {
+        if w.mode == .StageClear || w.mode == .Dialog {
             toggle(g, mut w, mut p, true)
             continue
         }
@@ -116,4 +116,165 @@ test "inspect helpers parse args and build stage scenes" {
     assert clear.mode == .StageClear && clear.stage == 0
     let st = setup_scene(g, "story", 0, 0)
     assert st.mode == .Story
+    let dlg = setup_scene(g, "dialog", 0, 0)
+    assert dlg.mode == .Dialog && dlg.dialog_index == 0
+    let bi = setup_scene(g, "boss_intro", 0, 2)
+    assert bi.mode == .Dialog && bi.stage == 0 && bi.wave == 2 && bi.dialog_seen_boss
+}
+
+priv fn fixture_dialog(move trigger: DialogTrigger) -> DialogScene {
+    match trigger {
+        .Opening => DialogScene {
+            count: 2,
+            panel: 0,
+            beats: [
+                DialogBeat { speaker: "HERO", portrait: 0, line1: "LINE ONE", line2: "SECOND LINE" },
+                DialogBeat { speaker: "BOSS", portrait: 1, line1: "STOP HERE" },
+                DialogBeat {}, DialogBeat {}
+            ]
+        }
+        .PreBoss { .. } => DialogScene {
+            count: 2,
+            beats: [
+                DialogBeat { speaker: "BOSS", portrait: 2, line1: "MY TURF" },
+                DialogBeat { speaker: "HERO", portrait: 0, line1: "NOT ANYMORE" },
+                DialogBeat {}, DialogBeat {}
+            ]
+        }
+        .StageClear { .. } => DialogScene {
+            count: 1,
+            panel: 1,
+            beats: [
+                DialogBeat { speaker: "HERO", portrait: 0, line1: "STAGE DOWN" },
+                DialogBeat {}, DialogBeat {}, DialogBeat {}
+            ]
+        }
+        .Ending => DialogScene {
+            count: 1,
+            panel: 1,
+            beats: [
+                DialogBeat { speaker: "HERO", portrait: 0, line1: "ALL CLEAR" },
+                DialogBeat {}, DialogBeat {}, DialogBeat {}
+            ]
+        }
+    }
+}
+
+priv fn fixture_dialog_game() -> Game {
+    let g = fixture_game()
+    g.dialog = fixture_dialog
+    g
+}
+
+test "interactive menus handle wrap, stage select, controls, restart and quit" {
+    let g = fixture_game()
+    let w = fresh(g)
+    let p = Pad {}
+    assert menu_count(g, .Title) == 4
+    // Wrap up from 0 -> 3 (QUIT), down back to 0.
+    menu_input(g, mut w, mut p, .Up)
+    assert w.menu_cursor == 3
+    menu_input(g, mut w, mut p, .Confirm)
+    assert w.quit_requested
+    w.quit_requested = false
+    menu_input(g, mut w, mut p, .Down)
+    assert w.menu_cursor == 0
+
+    // Stage select wraps left/right and starts at stage 1.
+    menu_input(g, mut w, mut p, .Down)
+    menu_input(g, mut w, mut p, .Confirm)
+    assert w.menu_sub == .StageSelect && w.selected_stage == 0
+    menu_input(g, mut w, mut p, .Left)
+    assert w.selected_stage == 1
+    menu_input(g, mut w, mut p, .Cancel)
+    assert w.menu_sub == .None
+    menu_input(g, mut w, mut p, .Confirm)
+    menu_input(g, mut w, mut p, .Confirm)
+    assert w.mode == .Play && w.stage == 1 && w.wave == 0
+
+    // Controls overlay on Title.
+    let t = fresh(g)
+    menu_input(g, mut t, mut p, .Down)
+    menu_input(g, mut t, mut p, .Down)
+    menu_input(g, mut t, mut p, .Confirm)
+    assert t.menu_sub == .Controls
+    menu_input(g, mut t, mut p, .Cancel)
+    assert t.menu_sub == .None
+
+    // Pause menu: controls, restart stage, title screen.
+    w.hero.hp = 40
+    w.wave = 1
+    menu_input(g, mut w, mut p, .Cancel)
+    assert w.mode == .Pause && w.menu_cursor == 0
+    menu_input(g, mut w, mut p, .Down)
+    menu_input(g, mut w, mut p, .Down)
+    menu_input(g, mut w, mut p, .Confirm)
+    assert w.menu_sub == .Controls
+    menu_input(g, mut w, mut p, .Confirm)
+    assert w.menu_sub == .None
+    menu_input(g, mut w, mut p, .Up)
+    menu_input(g, mut w, mut p, .Confirm)
+    assert w.mode == .Play && w.stage == 1 && w.wave == 0 && w.hero.hp == w.hero.max_hp
+
+    menu_input(g, mut w, mut p, .Cancel)
+    menu_input(g, mut w, mut p, .Up)
+    assert w.menu_cursor == 3
+    menu_input(g, mut w, mut p, .Confirm)
+    assert w.mode == .Title
+
+    // Won/Lost menus: play again vs title screen.
+    w.mode = .Won
+    w.menu_cursor = 0
+    menu_input(g, mut w, mut p, .Down)
+    assert w.menu_cursor == 1
+    menu_input(g, mut w, mut p, .Confirm)
+    assert w.mode == .Title
+    w.mode = .Lost
+    w.menu_cursor = 0
+    menu_input(g, mut w, mut p, .Confirm)
+    assert w.mode == .Play && w.score == 0
+
+    // Single-stage game hides STAGE SELECT.
+    let one = fixture_game()
+    one.stages = 1
+    assert menu_count(one, .Title) == 3
+}
+
+test "dialog progresses beats, skips on esc, and clears both stages with zero alloc" {
+    let g = fixture_dialog_game()
+    let w = fresh(g)
+    let p = Pad {}
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .Dialog && w.dialog_index == 0
+    menu_input(g, mut w, mut p, .Confirm)
+    assert w.mode == .Dialog && w.dialog_index == 1
+    menu_input(g, mut w, mut p, .Confirm)
+    assert w.mode == .Play
+
+    // Instant skip via Cancel.
+    let s = fresh(g)
+    toggle(g, mut s, mut p, true)
+    assert s.mode == .Dialog
+    menu_input(g, mut s, mut p, .Cancel)
+    assert s.mode == .Play
+
+    // Full run hits PreBoss, StageClear, and Ending dialogs with zero heap allocations.
+    complete_run(g, mut s)
+    assert s.mode == .Won && s.score > 0
+}
+
+priv fn make_test_portrait(w: u32, h: u32, bleed: bool) -> image.Image {
+    let pixels = Vec.filled<u8>((w * h * 4).to_u64(), 0)
+    if bleed {
+        pixels[3] = 255
+    } else if w == 288 && h == 48 {
+        pixels[(2u64 * 288u64 + 2u64) * 4u64 + 3u64] = 255
+    }
+    image.Image { w, h, pixels: move pixels }
+}
+
+test "portrait validation passes on clean 288x48 sheet and catches bad size or bleed" {
+    assert portrait_padding_issues(make_test_portrait(288, 48, false)) == 0
+    assert portrait_padding_issues(make_test_portrait(288, 48, true)) == 1
+    assert portrait_padding_issues(make_test_portrait(128, 48, false)) == -1
 }

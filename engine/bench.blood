@@ -171,7 +171,8 @@ priv fn fixture_game() -> Game {
         move_data: fixture_move_data,
         fighter: fixture_fighter,
         stage: fixture_stage,
-        encounter: fixture_encounter
+        encounter: fixture_encounter,
+        dialog: no_dialog
     }.bake()
 }
 

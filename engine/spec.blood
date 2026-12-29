@@ -117,12 +117,38 @@ pub fn Rules.jump_end(r: Rules) -> i32 {
     r.landing() + r.jump_end_pad
 }
 
+@derive(Copy, Eq)
+pub enum DialogTrigger {
+    Opening
+    StageClear { stage: i32 }
+    PreBoss { stage: i32, wave: i32 }
+    Ending
+}
+
+pub struct DialogBeat {
+    speaker: str = ""
+    portrait: i32 = -1
+    line1: str = ""
+    line2: str = ""
+}
+
+pub struct DialogScene {
+    count: i32 = 0
+    panel: i32 = -1
+    beats: [DialogBeat; 4] = [DialogBeat {}, DialogBeat {}, DialogBeat {}, DialogBeat {}]
+}
+
+pub fn no_dialog(move _: DialogTrigger) -> DialogScene {
+    DialogScene {}
+}
+
 pub struct AssetPaths {
     cast: str
     ui_sheet: str
     menus: str = ""
     story: str = ""
     portraits: str = ""
+    extra_hero_frames: bool = false
 }
 
 pub struct Game {
@@ -137,6 +163,7 @@ pub struct Game {
     fighter: fn(i32) -> Fighter
     stage: fn(i32) -> Stage
     encounter: fn(i32, i32) -> Encounter
+    dialog: fn(move DialogTrigger) -> DialogScene
     moves: [Move; 11] = [Move { wind: 0, active: 0, end: 0, reach: 0, damage: 0, stun: 0, force: 0 }; 11]
     fighters: [Fighter; 5] = [Fighter { hp: 0, speed: 0, attack: .None, rest: 0 }; 5]
     baked: bool = false
@@ -202,4 +229,15 @@ pub fn Game.stage_info(g: Game, index: i32) -> Stage {
 pub fn Game.encounter_info(g: Game, stage_index: i32, wave_index: i32) -> Encounter {
     let f = g.encounter
     f(stage_index, wave_index)
+}
+
+pub fn Game.dialog_info(g: Game, trigger: DialogTrigger) -> DialogScene {
+    let owned: DialogTrigger = match trigger {
+        .Opening => .Opening
+        .StageClear { stage } => .StageClear { stage }
+        .PreBoss { stage, wave } => .PreBoss { stage, wave }
+        .Ending => .Ending
+    }
+    let f = g.dialog
+    f(move owned)
 }

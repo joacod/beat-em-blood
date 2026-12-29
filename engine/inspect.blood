@@ -31,11 +31,24 @@ pub fn setup_scene(g: Game, scene: str, stage_index: i32, wave_index: i32) -> Wo
         w.mode = .Story
         return w
     }
+    if scene == "dialog" {
+        w.mode = .Dialog
+        w.dialog_trigger = .Opening
+        w.dialog_index = 0
+        return w
+    }
     spawn_wave(g, mut w, st_idx, w_idx)
     w.camera = w_idx * WIDTH
     w.hero.x = w.camera + 85
     w.hero.y = 205
     w.hero.face = 1
+    if scene == "boss_intro" {
+        w.dialog_seen_boss = true
+        w.dialog_trigger = .PreBoss { stage: st_idx, wave: w_idx }
+        w.dialog_index = 0
+        w.mode = .Dialog
+        return w
+    }
     if scene == "stage_clear" {
         w.score = 1850
         w.mode = .StageClear
@@ -54,6 +67,7 @@ pub fn setup_scene(g: Game, scene: str, stage_index: i32, wave_index: i32) -> Wo
         w.mode = .Lost
         return w
     }
+    w.dialog_seen_boss = true
     w.mode = .Play
     let pad = Pad { right: true }
     let is_boss = g.encounter_info(st_idx, w_idx).boss_name.len() > 0
@@ -149,6 +163,52 @@ priv fn check_cast_padding(cast_path: str, mut errs: i32) needs { std.sys.Fs, st
     }
 }
 
+pub fn portrait_padding_issues(img: image.Image) -> i32 {
+    if img.w != 288 || img.h != 48 { return -1 }
+    let bad: i32 = 0
+    for c in 0i32..6i32 {
+        let x0 = c * 48
+        let hit = false
+        for dx in 0i32..48i32 {
+            let top_a = img.pixels[((x0 + dx) * 4 + 3).to_u64()]
+            let bot_a = img.pixels[((47 * 288 + x0 + dx) * 4 + 3).to_u64()]
+            if top_a > 0 || bot_a > 0 { hit = true }
+        }
+        for dy in 0i32..48i32 {
+            let left_a = img.pixels[((dy * 288 + x0) * 4 + 3).to_u64()]
+            let right_a = img.pixels[((dy * 288 + x0 + 47) * 4 + 3).to_u64()]
+            if left_a > 0 || right_a > 0 { hit = true }
+        }
+        if hit { bad += 1 }
+    }
+    bad
+}
+
+priv fn check_portrait_padding(path: str, mut errs: i32) needs { std.sys.Fs, std.sys.Stdio } {
+    let bytes = std.sys.Fs.read(path) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("FAIL unreadable $path during padding check")
+            errs += 1
+            return
+        }
+    }
+    let img = image.png_decode(bytes, image.Caps { max_pixels: 288 * 48 }, .Libpng) catch {
+        _ => {
+            std.sys.Stdio.eprintln("FAIL invalid png $path during padding check")
+            errs += 1
+            return
+        }
+    }
+    let bad = portrait_padding_issues(img)
+    if bad < 0 { return }
+    if bad == 0 {
+        std.sys.Stdio.eprintln("OK   $path cell border padding clean (6 portraits)")
+    } else {
+        std.sys.Stdio.eprintln("FAIL edge bleed in $path ($bad portrait cell(s))")
+        errs += bad
+    }
+}
+
 priv fn check_spawn_bounds(sp: Spawn, label: str, mut errs: i32) needs { std.sys.Stdio } {
     if sp.skin == 0 { return }
     if sp.skin < 1 || sp.skin > 4 {
@@ -209,6 +269,7 @@ pub fn validate_assets(g: Game) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     }
     if g.assets.portraits.len() > 0 && file_exists(g.assets.portraits) {
         check_png(g.assets.portraits, 288, 48, 0, 0, mut errs)
+        check_portrait_padding(g.assets.portraits, mut errs)
     }
     if errs == 0 {
         std.sys.Stdio.eprintln("validate-assets: PASS")
@@ -315,9 +376,23 @@ pub fn run_playtest(g: Game) -> u8 needs { std.sys.Stdio } {
     let w = fresh(g)
     let p = Pad {}
     toggle(g, mut w, mut p, true)
-    toggle(g, mut w, mut p, true)
+    while w.mode == .Story || w.mode == .Dialog {
+        toggle(g, mut w, mut p, true)
+    }
     let stage_start: u64 = 0
+    let logged_clear: i32 = -1
     for tick in 0u64..16_000u64 {
+        if w.mode == .Dialog {
+            if w.dialog_trigger is .StageClear { .. } && logged_clear != w.stage {
+                let elapsed = tick - stage_start
+                let secs = elapsed / 60
+                std.sys.Stdio.eprintln("stage ${w.stage} cleared: $elapsed ticks (~${secs}s), hp=${w.hero.hp}, score=${w.score}")
+                logged_clear = w.stage
+            }
+            toggle(g, mut w, mut p, true)
+            if w.mode == .Play { stage_start = tick }
+            continue
+        }
         if w.mode == .StageClear {
             let elapsed = tick - stage_start
             let secs = elapsed / 60

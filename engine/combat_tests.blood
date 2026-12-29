@@ -211,3 +211,55 @@ test "boss absorbs light hits with armor, knocks down on kick, and enrages below
     while w.foes[0].pose == .Down { fight(g, mut w, Pad {}) }
     assert w.foes[0].armor == g.rules.boss_armor
 }
+
+test "vfx ring buffer emits spark, dust, thud, wraps at 8, and expires" {
+    let g = fixture_game()
+    let w = duel()
+    // Jump emits takeoff Dust; landing emits Dust.
+    fight(g, mut w, Pad { jump: true })
+    assert w.vfx[0].kind == .Dust && w.vfx_head == 1
+    while w.hero.jump > 0 && w.hero.jump < g.rules.landing() { fight(g, mut w, Pad {}) }
+    let saw_dust: i32 = 0
+    for v in w.vfx {
+        if v.kind == .Dust { saw_dust += 1 }
+    }
+    assert saw_dust >= 1
+
+    // Kick hit emits Spark and Thud and sets flash on foe.
+    let k = duel()
+    k.foes[0].hp = 60
+    k.foes[0].max_hp = 60
+    fight(g, mut k, Pad { pressed: .Kick })
+    for _ in 0..10 { fight(g, mut k, Pad {}) }
+    let saw_spark = false
+    let saw_thud = false
+    for v in k.vfx {
+        if v.kind == .Spark { saw_spark = true }
+        if v.kind == .Thud { saw_thud = true }
+    }
+    assert saw_spark && saw_thud
+    assert k.foes[0].flash > 0
+
+    // Boss armor absorb sets gold armor flash.
+    let b = World {}
+    b.hero.x = 200
+    b.hero.hp = 100
+    b.hero.max_hp = 100
+    b.foes[0] = Actor { skin: 4, x: 230, y: 205, face: -1, hp: 140, max_hp: 140, boss: true, armor: g.rules.boss_armor }
+    fight(g, mut b, Pad { pressed: .Jab })
+    for _ in 0..6 { fight(g, mut b, Pad {}) }
+    assert b.foes[0].flash > 0 && b.foes[0].pose != .Hurt
+    for _ in 0..12 { fight(g, mut b, Pad {}) }
+    assert b.foes[0].flash == 0
+
+    // Ring buffer wraps cleanly past 8 slots and entries expire to None.
+    let r = World {}
+    for i in 0i32..10i32 {
+        emit_vfx(mut r, .Spark, i * 10, 200, 3)
+    }
+    assert r.vfx_head == 2 && r.vfx[1].x == 90 && r.vfx[2].x == 20
+    for _ in 0..5 { fight(g, mut r, Pad {}) }
+    for v in r.vfx {
+        assert v.kind == .None
+    }
+}

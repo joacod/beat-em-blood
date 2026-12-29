@@ -8,7 +8,7 @@ priv fn event(kind: u32, a: i32, b: i32, mods: u32 = 0) -> ui.engine.HostEvent {
 priv fn complete_game_run(g: beat.engine.Game, mut w: beat.engine.World) {
     let p = beat.engine.Pad {}
     for tick in 0..16_000 {
-        if w.mode == .StageClear {
+        if w.mode == .StageClear || w.mode == .Dialog {
             beat.engine.toggle(g, mut w, mut p, true)
             continue
         }
@@ -163,4 +163,28 @@ test "space jumps, x kicks, repeats are ignored, and pickups wait for landing" {
     route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_ESCAPE, 0))
     while w.hero.jump > 0 { beat.engine.step(g, mut w, mut p) }
     assert !w.pickups[1].live && w.score == g.rules.bonus
+}
+
+test "route handles menu navigation, repeat suppression, z confirm and quit" {
+    let g = beat.games.breakwater.game()
+    let w = beat.engine.fresh(g)
+    let p = beat.engine.Pad {}
+    route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_DOWN, 0, ui.engine.MOD_REPEAT))
+    assert w.menu_cursor == 0
+    route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_DOWN, 0))
+    assert w.menu_cursor == 1
+    route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_UP, 0))
+    route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_UP, 0))
+    assert w.menu_cursor == 3
+    route(g, mut w, mut p, event(ui.engine.EV_TEXT, 0, 'z'))
+    assert w.quit_requested
+    w.quit_requested = false
+    route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_UP, 0))
+    route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_UP, 0))
+    route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_ENTER, 0))
+    assert w.menu_sub == .StageSelect
+    route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_RIGHT, 0))
+    assert w.selected_stage == 1
+    route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_ESCAPE, 0))
+    assert w.menu_sub == .None
 }

@@ -183,6 +183,7 @@ pub fn game() -> beat.engine.Game {
         move_data,
         fighter,
         stage,
-        encounter
+        encounter,
+        dialog: beat.engine.no_dialog
     }.bake()
 }

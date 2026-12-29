@@ -32,6 +32,22 @@ pub struct Pad {
 }
 
 @derive(Copy, Eq)
+pub enum MenuSub { None, StageSelect, Controls }
+
+@derive(Copy, Eq)
+pub enum VfxKind { None, Spark, Dust, Thud }
+
+@derive(Copy)
+pub struct Vfx {
+    kind: VfxKind = .None
+    x: i32 = 0
+    y: i32 = 0
+    age: i32 = 0
+    life: i32 = 0
+    flip: bool = false
+}
+
+@derive(Copy, Eq)
 pub enum Pose { Idle, Walk, Jump, Attack, Hurt, Down, Out }
 
 @derive(Copy)
@@ -45,6 +61,7 @@ pub struct Actor {
     boss: bool = false
     armor: i32 = 0
     invuln: i32 = 0
+    flash: u8 = 0
     pose: Pose = .Idle
     age: i32 = 0
     jump: i32 = 0
@@ -75,9 +92,23 @@ pub struct World {
     score: i32 = 0
     chain: i32 = 0
     grace: i32 = 0
-    spark_x: i32 = 0
-    spark_y: i32 = 0
-    spark: i32 = 0
+    menu_cursor: i32 = 0
+    menu_sub: MenuSub = .None
+    selected_stage: i32 = 0
+    quit_requested: bool = false
+    dialog_index: i32 = 0
+    dialog_trigger: DialogTrigger = .Opening
+    dialog_seen_boss: bool = false
+    vfx: [Vfx; 8] = [Vfx {}; 8]
+    vfx_head: u64 = 0
+    vfx_live: u8 = 0
+}
+
+pub fn emit_vfx(mut w: World, kind: VfxKind, x: i32, y: i32, life: i32, flip: bool = false) {
+    let idx = w.vfx_head % 8
+    if w.vfx[idx].kind == .None { w.vfx_live += 1 }
+    w.vfx[idx] = Vfx { kind, x, y, age: 0, life, flip }
+    w.vfx_head = (idx + 1) % 8
 }
 
 /// Keep the lane and shadow at the feet's ground projection throughout the arc.

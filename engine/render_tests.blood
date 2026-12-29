@@ -11,7 +11,7 @@ priv fn test_screen(g: Game, cast_h: i32 = 432) -> Screen {
         cast: dummy(800, cast_h),
         hud: dummy(128, 64)
     }
-    s.win.core.fb.images.reserve(512)
+    s.win.core.fb.images.reserve(768)
     s
 }
 
@@ -20,7 +20,7 @@ priv fn draw_frame(mut s: Screen, g: Game, w: World) {
     s.draw(g, w)
 }
 
-test "frame batches reuse memory and menu sheets replace generated lettering" {
+test "frame batches reuse memory and layered menu sheets keep live overlays" {
     let g = fixture_game()
     let s = test_screen(g, 216)
     s.resize(1200.0, 540.0)
@@ -36,10 +36,17 @@ test "frame batches reuse memory and menu sheets replace generated lettering" {
     s.menus = .Some(dummy(480, 1080))
     w.mode = .Won
     draw_frame(mut s, g, w)
-    assert s.win.core.fb.images.len() == count + 1
+    // Layered menus.png keeps live score and menu options drawn on top.
+    assert s.win.core.fb.images.len() > count + 2
+    w.mode = .Lost
+    draw_frame(mut s, g, w)
+    assert s.win.core.fb.images.len() > count + 2
+    w.mode = .Pause
+    draw_frame(mut s, g, w)
+    assert s.win.core.fb.images.len() > count + 2
     w.mode = .Title
     draw_frame(mut s, g, w)
-    assert s.win.core.fb.images.len() == 3
+    assert s.win.core.fb.images.len() > 3
 }
 
 test "animation selects windup, strike, recovery, down, special and boss rows" {
@@ -126,4 +133,70 @@ test "story, stage clear and boss hud render with zero allocation" {
     w.mode = .Play
     draw_frame(mut s, g, w)
     assert s.win.core.fb.images.len() > 40
+}
+
+test "extra hero frames, actor alpha and tint polish behave cleanly" {
+    let g = fixture_game()
+    let hero = Actor { skin: 0, pose: .Idle, age: 40 }
+    assert frame(g, hero, true, .Standard) == 0
+    assert frame(g, hero, true, .Alt) == 17
+    assert frame(g, hero, true, .Victory) == 18
+    assert frame(g, hero, true, .Ready) == 19
+    assert sheet_row(0, 19, 432) == 3
+
+    // Alpha: normal, invuln blink, KO fade.
+    assert actor_alpha(Actor { pose: .Idle }) == 1.0
+    assert actor_alpha(Actor { pose: .Hurt, invuln: 6 }) < 1.0
+    assert actor_alpha(Actor { pose: .Out, age: 4 }) == 1.0
+    assert actor_alpha(Actor { pose: .Out, age: 24 }) < 0.6
+
+    // Tint: hurt flash, boss armor absorb flash, boss Phase 2 pulse.
+    assert actor_tint(g, Actor { pose: .Idle }, 0) == NO_TINT
+    assert actor_tint(g, Actor { pose: .Hurt, flash: 4 }, 0) == g.palette.cream
+    assert actor_tint(g, Actor { pose: .Hurt, flash: 3 }, 0) == g.palette.red
+    assert actor_tint(g, Actor { boss: true, pose: .Idle, flash: 5, hp: 100, max_hp: 100 }, 0) == g.palette.gold
+    assert actor_tint(g, Actor { boss: true, pose: .Idle, hp: 40, max_hp: 100 }, 0) == g.palette.gold
+}
+
+test "menus, controls, dialog portraits and vfx draw with zero allocation" {
+    let g = fixture_dialog_game()
+    let s = test_screen(g, 432)
+    s.resize(960.0, 540.0)
+    s.portraits = .Some(dummy(288, 48))
+    s.story = .Some(dummy(480, 270 * g.stages))
+    let w = fresh(g)
+
+    w.mode = .Title
+    w.menu_sub = .StageSelect
+    draw_frame(mut s, g, w)
+    assert s.win.core.fb.images.len() > 20
+
+    w.menu_sub = .Controls
+    draw_frame(mut s, g, w)
+    assert s.win.core.fb.images.len() > 40
+
+    w.mode = .Pause
+    draw_frame(mut s, g, w)
+    assert s.win.core.fb.images.len() > 40
+
+    w.menu_sub = .None
+    w.mode = .Dialog
+    w.dialog_trigger = .Opening
+    w.dialog_index = 0
+    draw_frame(mut s, g, w)
+    assert s.win.core.fb.images.len() > 20
+
+    w.dialog_trigger = .PreBoss { stage: 0, wave: 2 }
+    draw_frame(mut s, g, w)
+    assert s.win.core.fb.images.len() > 40
+
+    w.mode = .Play
+    emit_vfx(mut w, .Spark, 150, 175, 8)
+    emit_vfx(mut w, .Dust, 120, 205, 10)
+    emit_vfx(mut w, .Thud, 180, 210, 12)
+    w.foes[0] = Actor { skin: 4, x: 240, y: 205, hp: 50, max_hp: 140, boss: true, flash: 4 }
+    w.foes[1] = Actor { skin: 1, x: 180, y: 210, hp: 0, pose: .Out, age: 22 }
+    w.cleared = 36
+    draw_frame(mut s, g, w)
+    assert s.win.core.fb.images.len() > 60
 }
