@@ -1,9 +1,10 @@
 # Game Bible — `<Game Title>`
 
-> Copy this file to `GAME_BIBLE.md` at your fork's root before changing art or code. Keep it short (1–2 pages) so both you and coding agents stay aligned. Follow [docs/DESIGN_DIRECTION.md](docs/DESIGN_DIRECTION.md) unless you record an explicit deviation below.
+> Copy this file to `games/<id>/GAME_BIBLE.md` before changing art or code. See [games/nightline/GAME_BIBLE.md](../games/nightline/GAME_BIBLE.md) for a completed reference example. Keep it short (1–2 pages) so both you and coding agents stay aligned. Follow [docs/DESIGN_DIRECTION.md](../docs/DESIGN_DIRECTION.md) unless you record an explicit deviation below.
 
 ## 1. Pitch & Core Pillars
 
+- **Game ID / Title (`id` / `title`):**
 - **One-sentence pitch:**
 - **Tone / references:**
 - **Three core pillars:**
@@ -14,24 +15,46 @@
 ## 2. Art Direction & Palette
 
 - **Setting mood (day / dusk / night / indoor):**
-- **Sprite style notes:** (must match `assets/fighters.png` anchor `(36, 67)` and 1–2 px transparent border padding)
-- **UI palette (`content.blood`):**
-  - `UI_CREAM`: `0x`
-  - `UI_GOLD`: `0x`
-  - `UI_AQUA`: `0x`
-  - `UI_RED`: `0x`
-  - `UI_NAVY`: `0x`
-  - `UI_BAR_BG`: `0x`
-  - `UI_WHITE`: `0x`
+- **Sprite style notes:** (`fighters.png` `800×432`, anchor `(36, 67)`, 1–2 px transparent border padding; optional row-3 hero extra frames `7..9` with `extra_hero_frames: true`)
+- **UI palette (`Palette` in `games/<id>/content.blood`):**
+  - `cream`: `0x`
+  - `gold`: `0x`
+  - `aqua`: `0x`
+  - `red`: `0x`
+  - `navy`: `0x`
+  - `bar_bg`: `0x`
+  - `white`: `0x`
 
-## 3. Story Beats (keep each line <= 40 characters)
+## 3. Story Beats & Dialog Beats (keep each line <= 40 characters, uppercase ASCII)
 
-- **Title tagline (`INTRO`):**
-- **Opening beat (`OPENING_LINE_1` / `OPENING_LINE_2`):**
+- **District (`district`):**
+- **Title tagline (`intro`):**
+- **Opening card fallback (`opening_line_1` / `opening_line_2`):**
   - Line 1:
   - Line 2:
-- **Ending line (`ENDING`):**
-- **Defeat line (`DEFEAT`):**
+- **Ending line (`ending`):**
+- **Defeat line (`defeat`):**
+- **Headers:** `hero_label`, `pause_header`, `victory_header`, `defeat_header`, `title_foe_skin`
+
+### Dialog Beats (`dialog: fn(move DialogTrigger) -> DialogScene`)
+
+| Trigger | Panel | Beat | Speaker | Portrait | Line 1 (`<= 40` chars) | Line 2 (`<= 40` chars) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `.Opening` | `0` | `0` | | | | |
+| `.PreBoss { stage: 0, wave: 2 }` | `-1` | `0` | | | | |
+| `.StageClear { stage: 0 }` | `1` | `0` | | | | |
+| `.Ending` | `1` | `0` | | | | |
+
+### `portraits.png` Roster Mapping (`288×48`, 6 cells of `48×48`, `>= 1 px` border padding)
+
+| Cell | Character / Expression | Visual Notes |
+| --- | --- | --- |
+| `0` | | |
+| `1` | | |
+| `2` | | |
+| `3` | | |
+| `4` | | |
+| `5` | | |
 
 ## 4. Hero & Enemy Roster
 
@@ -58,10 +81,15 @@
 ### Stage 2+ (`index 1..N`, up to `MAX_STAGES = 8`)
 - Repeat the Stage 1 outline for each additional stage.
 
-## 6. Optional Custom Art Panels
+## 6. Optional Custom Art Panels & Safe Zones
 
-- [ ] `assets/menus.png` (480 × 1080 — Title, Pause, Victory, Defeat)
-- [ ] `assets/story.png` (480 × `270 * STAGES` — Opening + Intermission panels)
+- [ ] `games/<id>/assets/menus.png` (`480 × 1080` — Title, Pause, Victory, Defeat background panels with layered live UI safe zones):
+  - Title (row `0`, `y = 0..270`): keep lower-center `x = 130..350, y = 148..232` clear for menu list; bottom strip `y = 240..264` clear for hint bar.
+  - Pause (row `1`, `y = 270..540`): keep center card `x = 96..384, y = 74..206` clear for live pause box.
+  - Victory (row `2`, `y = 540..810`): keep center/lower card `x = 96..384, y = 96..210` clear for live score & end menu.
+  - Defeat (row `3`, `y = 810..1080`): keep center/lower card `x = 96..384, y = 96..210` clear for live score & end menu.
+- [ ] `games/<id>/assets/story.png` (`480 × 270 * stages` — keep bottom band `y = 186..254` calm/dark behind dialog boxes)
+- [ ] `games/<id>/assets/portraits.png` (`288 × 48` — 6 cells of `48 × 48`, `>= 1 px` transparent border padding)
 
 ## 7. Scope Cuts
 
@@ -70,5 +98,5 @@ List features explicitly **out of scope** for this fork (e.g., multiplayer, weap
 
 ## Engine Deviations
 
-*(Leave empty if keeping all defaults from [docs/DESIGN_DIRECTION.md](docs/DESIGN_DIRECTION.md). Otherwise log every intentional rule change, why it is needed, and which engine/test files change.)*
+*(Leave empty if keeping all defaults from [docs/DESIGN_DIRECTION.md](../docs/DESIGN_DIRECTION.md). Otherwise log every intentional rule change, why it is needed, and which engine/test files change.)*
 - None.

@@ -1,6 +1,6 @@
 # Working on beat-em-blood
 
-Keep the engine, game and art tools in Blood. Breakwater is the sample game. Prefer changing its data or assets over adding game-specific branches to the simulation.
+Keep the engine, games and art tools in Blood. **Breakwater** (`games/breakwater/`) is the default sample game with procedural placeholder art, and **Nightline** (`games/nightline/`, launched with `./beat --demo`) is the polished reference showcase. Keep `engine/` free of game-specific branches; prefer changing game data/assets or extending the generic `Game` cartridge contract.
 
 ## Start here
 
@@ -13,7 +13,7 @@ Keep the engine, game and art tools in Blood. Breakwater is the sample game. Pre
 
 Run from the repository root. If needed, add `$HOME/.blood/bin` to `PATH`. Check `blood --version` against the manifest. Use `blood pkg fetch` to populate a missing package cache. Keep the toolchain pin and `package.lock` together during intentional upgrades.
 
-Iterate with a focused test such as `blood --frozen test combat_tests.blood`. Add regression tests alongside the affected system. After Blood changes, run the following once. Tests alone may skip the entry point.
+Iterate with a focused test such as `blood --frozen test engine/combat_tests.blood` or `blood --frozen test games_tests.blood`. Add regression tests alongside the affected system. After Blood changes, run the following once. Tests alone may skip the entry point.
 
 ```sh
 blood --frozen check
@@ -22,7 +22,7 @@ blood --frozen test --release
 blood --frozen build -o beat
 ```
 
-Use the skill's native checks for visual or input changes. For documentation alone, check links and commands against the current checkout. **`blood run beat.art.main` overwrites the four standard PNGs.** Only regenerate them when intended and preserve custom artwork.
+Use the skill's native checks on both `./beat` (Breakwater) and `./beat --demo` (Nightline) for visual or input changes (for example `--validate-assets`, `--playtest`, and `--smoke`). For documentation alone, check links and commands against the current checkout. **`blood run beat.art.main` overwrites the six standard placeholder PNGs under `games/breakwater/assets/`** (`fighters.png`, `harbor.png`, `pier.png`, `yard_sky.png`, `yard_road.png`, `hud.png`). It does not touch `games/nightline/assets/` or other game packs, but back up custom Breakwater artwork before regenerating.
 
 ## Documentation scope
 

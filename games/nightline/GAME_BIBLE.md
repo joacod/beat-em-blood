@@ -81,11 +81,9 @@ All visible text uses uppercase ASCII (`32..95`) to match the `hud.png` bitmap f
 
 ## 5. Stage Plan (2 Stages × 3 Waves)
 
-> **Phase 3 Placeholder Note:** During Phase 3, `content.blood` temporarily points at Breakwater's placeholder sprites/backdrops (`games/breakwater/assets/*.png`) with `menus`, `story`, and `portraits` disabled (`""`). Phase 4 replaces all paths with dedicated pixel art under `games/nightline/assets/`.
-
 ### Stage 1 — `LINE 9 SUBWAY` (`index 0`)
 - **Stage name / district:** `LINE 9 SUBWAY` / `L I N E   0 9`
-- **Planned Phase 4 backdrop:** `games/nightline/assets/line9_sky.png` (`720×270`) / `games/nightline/assets/line9_road.png` (`480×270`) — flickering platform arches, dead transit ticker boards, wet tiled floor with cyan/magenta puddle reflections.
+- **Backdrop:** `games/nightline/assets/line9_sky.png` (`720×270`) / `games/nightline/assets/line9_road.png` (`480×270`) — flickering platform arches, dead transit ticker boards, wet tiled floor with cyan/magenta puddle reflections.
 - **Intro title / line:** `STAGE 1: LINE 9` / `STATIC SYNDICATE JAMMED THE LAST TRAIN.`
 - **Clear line:** `LINE 9 CLEAR. HEAD TO NEON ARCADE.`
 - **Wave 0 (`TURNSTILE HALL`):** Crew: Static Punk `(284, 218)`, Static Punk `(404, 184)`. Pickups: heal `(196, 234)`, bonus `(344, 178)`.
@@ -94,16 +92,16 @@ All visible text uses uppercase ASCII (`32..95`) to match the `hud.png` bitmap f
 
 ### Stage 2 — `NEON ARCADE` (`index 1`)
 - **Stage name / district:** `NEON ARCADE` / `A R C A D E   0 4`
-- **Planned Phase 4 backdrop:** `games/nightline/assets/arcade_sky.png` (`720×270`) / `games/nightline/assets/arcade_road.png` (`480×270`) — glowing midnight skyline, rooftop marquee signs, rain-slick rooftop concrete & arcade strip lighting.
+- **Backdrop:** `games/nightline/assets/arcade_sky.png` (`720×270`) / `games/nightline/assets/arcade_road.png` (`480×270`) — glowing midnight skyline, rooftop marquee signs, rain-slick rooftop concrete & arcade strip lighting.
 - **Intro title / line:** `STAGE 2: NEON ARCADE` / `KILOWATT RIGGED THE ROOFTOP GRID.`
 - **Clear line:** `THE MIDNIGHT GRID IS BACK ONLINE.`
 - **Wave 0 (`NEON ALLEY`):** Crew: Amp Bruiser `(350, 208)`, Skate Runner `(412, 180)`, Skate Runner `(430, 236)`. Pickups: heal `(188, 236)`, bonus `(316, 182)`.
 - **Wave 1 (`CABINET ROW`):** Crew: Static Punk `(296, 184)`, Static Punk `(370, 236)`, Amp Bruiser `(434, 202)`. Reinforce: Skate Runner `(444, 178)`, Amp Bruiser `(452, 232)`. Pickups: heal `(186, 238)`, bonus `(352, 180)`.
 - **Wave 2 (`ROOFTOP DECK` — Final Boss):** Boss `DJ KILOWATT` `(skin 4, hp 175, x 394, y 204)` — `"TURN OFF THE LIGHTS FOREVER!"`. Escort: Skate Runner `(316, 180)`. Pickups: heal `(164, 184)`.
 
-## 6. Custom Art Panels & Safe Zones (Phase 4 Targets)
+## 6. Custom Art Panels & Safe Zones
 
-All 9 custom sheets will live in `games/nightline/assets/`:
+All 9 custom sheets live in `games/nightline/assets/`:
 - `fighters.png` (`800×432`, 6×10 cells of `80×72`, anchor `(36, 67)`, `extra_hero_frames: true`)
 - `hud.png` (`128×64`, ASCII 32–95 font + solid swatch + energy-drink heal pickup + golden arcade token bonus pickup)
 - `line9_sky.png` (`720×270`) & `line9_road.png` (`480×270`, seamless horizontal tile)

@@ -1,6 +1,11 @@
 # Engine Architecture
 
-`beat-em-blood` is an offline, single-player belt-scrolling beat ’em up engine for Apple Silicon Macs written in [Blood](https://blood-lang.org/). **Breakwater** is the included two-stage sample game. Keep game-specific data and artwork in [content.blood](../content.blood) and `assets/` so forks can reskin or adapt the game without changing engine rules.
+`beat-em-blood` is an offline, single-player belt-scrolling beat ’em up engine for Apple Silicon Macs written in [Blood](https://blood-lang.org/). It ships two runnable games on the same engine code:
+
+- **Breakwater** (`games/breakwater/`, default `./beat`) — raw two-stage sample game with procedural placeholder art.
+- **Nightline** (`games/nightline/`, `./beat --demo`) — polished two-stage reference showcase demonstrating interactive menus, portrait dialog beats, layered art panels, and custom pixel art.
+
+Keep `engine/` (`namespace beat.engine`) completely free of `beat.games.*` references; place game-specific data, bibles, and artwork under `games/<id>/`.
 
 ## Toolchain & host baseline
 
@@ -8,48 +13,60 @@
 - **Target platform:** macOS arm64 (Apple Silicon) with Apple Clang through Blood's official native host (`ui` and `image` packages).
 - **Pre-alpha ABI note:** Blood is pre-alpha. Changes to the language or `ui` ABI require retesting against the new toolchain pin before adoption.
 
-## Core invariants
+## `Game` cartridge & core invariants
 
-1. **Single-owner deterministic world.** `World` has one owner. Pass read borrows by default, `mut` for exclusive state updates, and `move` for ownership transfers. Avoid per-tick heap collections and shared mutable state.
-2. **Bounded contiguous actors.** Keep fighters in a fixed-size array with stable slots per encounter (`CAPACITY = 4` enemies plus the hero) and stage textures in fixed `[Texture; MAX_STAGES]` arrays (`MAX_STAGES = 8`). Use value records for input (`Pad`), move definitions (`Move`), and combat state (`Actor`).
-3. **Zero-allocation hot paths.** Simulation (`step`, `fight`) and warmed render frame assembly (`Screen.draw`) must pass `@budget(max_heap_allocs: 0, max_buffer_copies: 0)` tests. Measure release builds (`blood bench`) separately from display throughput.
-4. **Fixed 60 Hz simulation step.** Advance using an integer nanosecond carry (`Timer.advance`) in sixtieths of a nanosecond. Cap elapsed time per poll at 100 ms (at most 6 catch-up ticks) to prevent spiral-of-death stalls.
-5. **Effects at the boundary.** Declare `needs`, `provide`, and `fails` at the platform host boundary ([main.blood](../main.blood), asset loading in [render.blood](../render.blood), and CLI inspection in [inspect.blood](../inspect.blood)). Core simulation ([world.blood](../world.blood), [combat.blood](../combat.blood), [game.blood](../game.blood)) needs no clock, filesystem, or window.
+1. **Immutable `Game` cartridge.** [engine/spec.blood](../engine/spec.blood) defines `Game`, carrying `CopyText`, `Palette`, `Rules`, `AssetPaths`, stage count, and non-capturing `fn` fields (`move_data`, `fighter`, `stage`, `encounter`, `dialog: fn(move DialogTrigger) -> DialogScene`). Pass `g: Game` by read-borrow. `Game.bake()` caches `[Move; 11]` and `[Fighter; 5]` at construction so hot-path lookups (`move_info`, `fighter_info`) stay branch-light and zero-allocation.
+2. **Single-owner deterministic world.** `World` has one owner. Pass read borrows by default, `mut` for exclusive state updates, and `move` for ownership transfers. Avoid per-tick heap collections and shared mutable state.
+3. **Bounded contiguous state.** Keep fighters in a fixed-size array with stable slots per encounter (`CAPACITY = 4` enemies plus the hero), stage textures in fixed `[Texture; MAX_STAGES]` arrays (`MAX_STAGES = 8`), and transient visual effects in a fixed `[Vfx; 8]` ring buffer (`vfx_head`, `vfx_live`). Use value records for input (`Pad`), move definitions (`Move`), and combat state (`Actor`).
+4. **Zero-allocation hot paths.** Simulation (`step`, `fight`), full scripted runs (`complete_run`, `complete_game_run`), and warmed render frame assembly (`Screen.draw`) must pass `@budget(max_heap_allocs: 0, max_buffer_copies: 0)` tests. Measure release builds (`blood bench`) separately from display throughput.
+5. **Fixed 60 Hz simulation step.** Advance using an integer nanosecond carry (`Timer.advance`) in sixtieths of a nanosecond. Cap elapsed time per poll at 100 ms (at most 6 catch-up ticks) to prevent spiral-of-death stalls.
+6. **Effects at the boundary.** Declare `needs`, `provide`, and `fails` at the platform host boundary ([main.blood](../main.blood), asset loading in [engine/render.blood](../engine/render.blood), and CLI inspection in [engine/inspect.blood](../engine/inspect.blood)). Core simulation ([engine/spec.blood](../engine/spec.blood), [engine/world.blood](../engine/world.blood), [engine/combat.blood](../engine/combat.blood), [engine/game.blood](../engine/game.blood)) needs no clock, filesystem, or window.
 
-## Input & presentation
+## Input, flow & presentation
 
-- **Event polling:** Poll the AppKit host in [main.blood](../main.blood). Printable keys arrive via `EV_TEXT`/`EV_COMMIT`, named keys via `EV_KEY`, releases via `EV_KEY_UP`, and focus loss via `EV_BLUR`. Suppress OS auto-repeat (`MOD_REPEAT`) and latch attack/jump edges until consumed by a simulation tick.
-- **Game flow:** `Mode` supports `Title`, `Story`, `Play`, `Pause`, `StageClear`, `Won`, and `Lost`. `Title` → `Story` → `Play` → (`StageClear` → `Play` per stage) → `Won`/`Lost` → instant `Play` retry.
-- **GPU batching & preloading:** Preload all stage `sky`/`road` textures, `fighters.png` (6-row `800×432`, with `288`/`216` legacy fallback), `hud.png`, and optional `menus.png` / `story.png` once at startup. Draw using `ui.engine.image_inst` records in a pre-reserved, reusable framebuffer (`win.core.fb.images`).
-- **Texture upload & filtering:** Decode straight-alpha RGBA PNGs once at startup with `image.png_decode`, validate dimensions, and resample 3× nearest-neighbor before uploading to keep pixel edges sharp under Metal's linear sampler. Keep transparent padding around sprite cells and reverse UVs for left-facing sprites.
-- **Logical viewport & sorting:** Render a 480 × 270 logical scene with aspect-preserving letterboxing. Anchor sprites at the feet, keep ground shadows at the feet's ground projection during jumps, and depth-sort draw indices by foot `y` without reordering simulation slots.
+- **Event polling & routing:** Poll the AppKit host in [main.blood](../main.blood). Printable keys arrive via `EV_TEXT`/`EV_COMMIT`, named keys via `EV_KEY`, releases via `EV_KEY_UP`, and focus loss via `EV_BLUR`. Suppress OS auto-repeat (`MOD_REPEAT`) and latch attack/jump edges until consumed by a simulation tick. Route non-`Play` events to `menu_input` in [engine/game.blood](../engine/game.blood).
+- **Game flow:** `Mode` supports `Title`, `Story`, `Dialog`, `Play`, `Pause`, `StageClear`, `Won`, and `Lost`. `Title` → `Story`/`Dialog` → `Play` → (`Dialog`/`StageClear` → `Play` per stage) → (`Dialog` →) `Won`/`Lost` → instant `Play` retry or `Title`.
+- **Interactive menus:** `MenuSub` tracks `None`, `StageSelect`, and `Controls`. `Title` offers `START GAME`, `STAGE SELECT` (when `g.stages > 1`), `CONTROLS`, and `QUIT` (sets `quit_requested = true` for clean exit). `Pause` offers `RESUME`, `RESTART STAGE`, `CONTROLS`, and `TITLE SCREEN`. `Won`/`Lost` offer `PLAY AGAIN` and `TITLE SCREEN`.
+- **Layered `menus.png`:** When present, each `480 × 270` panel renders as a background layer first; live menu cursor, labels, controls overlay, and score always render on top (never short-circuited).
+- **Portrait dialogs:** `Mode.Dialog` plays a `DialogScene` (up to 4 `DialogBeat`s) for `DialogTrigger` values `.Opening`, `.StageClear { stage }`, `.PreBoss { stage, wave }`, and `.Ending`, with optional `portraits.png` (`288 × 48`, 6 cells of `48 × 48`). `Enter`/`Z` advances; `Esc` skips immediately. Empty scenes (`count == 0`) fall back to generated story/stage-clear cards or direct `Play`/`Won`.
+- **Visual feedback & VFX juice:** A zero-alloc `[Vfx; 8]` ring buffer renders `Spark` (hit impact), `Dust` (jump takeoff), and `Thud` (ground bounce). Actors use `Actor.flash` for hurt/armor tints, bosses pulse gold in Phase 2 (`hp * 2 <= max_hp`), KO'd actors blink and fade out, and `WARNING` / `GO` indicators animate. Optional hero row-3 cells `7..9` (`AssetPaths.extra_hero_frames` + `IdleArt`) provide alt idle, victory, and title-ready poses.
+- **GPU batching & preloading:** Preload all stage `sky`/`road` textures, `fighters.png` (6-row `800 × 432`, with `288`/`216` legacy fallback), `hud.png`, and optional `menus.png`, `story.png`, and `portraits.png` once at startup. Decode straight-alpha RGBA PNGs with `image.png_decode`, validate dimensions, and resample 3× nearest-neighbor before uploading to keep pixel edges sharp under Metal's linear sampler. Release all owned textures in `Screen.close`.
+- **Logical viewport & sorting:** Render a `480 × 270` logical scene with aspect-preserving letterboxing into `win.core.fb.images`. Anchor sprites at the feet `(36, 67)`, keep ground shadows at the feet's ground projection during jumps, mirror UVs for left-facing sprites, and depth-sort draw indices by foot `y` without reordering simulation slots.
 
 ## Headless agent inspection CLI
 
-[inspect.blood](../inspect.blood) and [main.blood](../main.blood) expose zero-overhead diagnostic flags:
-- `--validate-assets`: verifies PNG dimensions across all stages, 1px sprite cell border padding, and encounter/drop coordinate bounds (no window opened).
-- `--contact-sheet [--out path]`: writes a checkerboard + grid + ground-line + `(36, 67)` anchor crosshair + reach-bar diagnostic PNG of `assets/fighters.png` (no window opened).
-- `--playtest`: runs a deterministic bot across all stages headlessly and prints per-stage timing, HP, and score (no window opened).
-- `--snapshot [--title | --scene <name>] [--stage N] [--wave W] [--out path]`: renders any screen, stage, boss HUD, or story card through headless Metal readback.
-- `--smoke`: runs a short focused-window scripted input sequence.
+[engine/inspect.blood](../engine/inspect.blood) and [main.blood](../main.blood) expose zero-overhead diagnostic flags:
+
+- `--list-games`: prints registered game IDs and titles, then exits `0`.
+- `--demo`: selects the reference showcase (`nightline`).
+- `--game <id>`: selects any registered game (`breakwater`, `nightline`, or custom additions); composes with every flag below:
+  - `--validate-assets`: verifies PNG dimensions across all stages, 1 px cell border padding on `fighters.png` and optional `portraits.png`, and encounter/drop coordinate bounds (no window opened).
+  - `--contact-sheet [--out path]`: writes a checkerboard + grid + ground-line + `(36, 67)` anchor crosshair + reach-bar diagnostic PNG of the game's `fighters.png` (no window opened).
+  - `--playtest`: runs a deterministic bot across all stages headlessly and prints per-stage timing, HP, and score (no window opened).
+  - `--snapshot [--title | --scene <title|story|dialog|boss_intro|play|pause|stage_clear|won|lost>] [--stage N] [--wave W] [--out path]`: renders any screen, dialog, boss intro, stage, or card through headless Metal readback.
+  - `--smoke`: runs a short focused-window scripted input sequence.
 
 ## Module map
 
 | File | Responsibility |
 | --- | --- |
-| [world.blood](../world.blood) | Logical dimensions, `MAX_STAGES`, fixed-timestep `Timer`, `Actor`/`Pad`/`World` types, jump elevation, belt clamping, camera follow. |
-| [combat.blood](../combat.blood) | Move startup/active/recovery, combo buffering, air strikes, HP-cost `Special`, attack-token aggro cap, knockdown + i-frames, boss armor/Phase 2, player-first interruption. |
-| [game.blood](../game.blood) | Top-level `Mode` flow, multi-stage `spawn_wave`, subwave reinforcements, flexible pickups, stage transitions, victory/defeat/restart. |
-| [render.blood](../render.blood) | Startup PNG validation/upload, frame/row selection, foot-sorted batching, HUD, boss bar/warning, story/stage-clear cards, optional `menus.png`/`story.png` overrides. |
-| [inspect.blood](../inspect.blood) | Headless CLI helpers: arg parsing, scene setup, `--validate-assets`, `--contact-sheet`, and `--playtest`. |
-| [main.blood](../main.blood) | Host window/effects boundary, event routing, fixed-tick loop, CLI dispatch (`--snapshot`, `--smoke`, inspection flags). |
-| [content.blood](../content.blood) | Sample game data: Breakwater palette (`UI_*`), copy, move frame data, fighter stats, 2-stage definitions, encounters, bosses, pickups, asset paths. |
-| [art.blood](../art.blood) | Offline placeholder PNG generator (`beat.art.main`). Overwrites all six standard sheets under `assets/`. |
-| [bench.blood](../bench.blood) | Repeatable fixed-step fight microbenchmark (`blood bench -k fight`). |
-| [world_tests.blood](../world_tests.blood) | Timer carry/stall cap, belt & camera bounds, jump elevation & air steering. |
-| [combat_tests.blood](../combat_tests.blood) | Frame windows, hit masks, hit stop, combo buffering, dodge, jumps, air attacks, attack tokens, knockdown/i-frames, Special, boss armor. |
-| [game_tests.blood](../game_tests.blood) | Input routing, repeat suppression, blur pause, pickups, subwaves, restart, inspect helpers, zero-alloc 2-stage scripted full run. |
-| [render_tests.blood](../render_tests.blood) | Letterboxing, frame batch reuse, menu/story sheet overrides, animation/row fallbacks, boss HUD & zero-alloc cards. |
+| [main.blood](../main.blood) | Host window/effects boundary, game registry (`select_game`, `--list-games`, `--demo`, `--game`), event routing, fixed-tick loop, CLI dispatch. |
+| [games_tests.blood](../games_tests.blood) | Registry lookup and zero-alloc `complete_game_run` regression tests for every registered game. |
+| [engine/spec.blood](../engine/spec.blood) | `Game` cartridge, `CopyText`, `Palette`, `Rules`, `AssetPaths`, `DialogTrigger`/`DialogBeat`/`DialogScene`, `no_dialog`, `Game.bake()`. |
+| [engine/world.blood](../engine/world.blood) | Logical dimensions, `MAX_STAGES`, `Timer`, `Actor`/`Pad`/`Vfx`/`MenuSub`/`World` types, `emit_vfx`, jump elevation, belt clamping, camera follow. |
+| [engine/combat.blood](../engine/combat.blood) | Move startup/active/recovery, combo buffering, air strikes, HP-cost `Special`, attack-token aggro cap, knockdown + i-frames, boss armor/Phase 2, VFX/flash emission. |
+| [engine/game.blood](../engine/game.blood) | Top-level `Mode` flow, `menu_input`, `Dialog` advancement/skip, multi-stage `spawn_wave`, subwave reinforcements, pickups, stage transitions, restart. |
+| [engine/render.blood](../engine/render.blood) | Startup PNG validation/upload, layered menus, portrait dialog box, VFX, hit/Phase 2/KO tints, optional hero row-3 poses, foot-sorted batching, HUD, boss bar/warning. |
+| [engine/inspect.blood](../engine/inspect.blood) | Headless CLI helpers: arg parsing, `setup_scene`, `validate_assets`, `portrait_padding_issues`, `write_contact_sheet`, `run_playtest`. |
+| [engine/bench.blood](../engine/bench.blood) | Repeatable fixed-step fight microbenchmark (`blood bench -k fight`). |
+| [engine/world_tests.blood](../engine/world_tests.blood) | Timer carry/stall cap, belt & camera bounds, jump elevation & air steering. |
+| [engine/combat_tests.blood](../engine/combat_tests.blood) | Frame windows, hit masks, hit stop, combo buffering, dodge, jumps, air attacks, attack tokens, knockdown/i-frames, Special, boss armor, VFX/flash. |
+| [engine/game_tests.blood](../engine/game_tests.blood) | Input/menu routing, repeat suppression, blur pause, dialog flow/skip/fallback, pickups, subwaves, restart, inspect helpers, zero-alloc scripted full run. |
+| [engine/render_tests.blood](../engine/render_tests.blood) | Letterboxing, frame batch reuse, layered menu/story/portrait overrides, animation/row/extra-frame fallbacks, tint/alpha helpers, zero-alloc cards & dialogs. |
+| [games/breakwater/content.blood](../games/breakwater/content.blood) | Default sample game cartridge (`breakwater`). |
+| [games/breakwater/art.blood](../games/breakwater/art.blood) | Offline placeholder PNG generator (`beat.art.main`). Overwrites only `games/breakwater/assets/`. |
+| [games/nightline/content.blood](../games/nightline/content.blood) | Reference showcase cartridge (`nightline`) with dialogs, custom palette, and 9 custom pixel-art sheets. |
+| [games/nightline/GAME_BIBLE.md](../games/nightline/GAME_BIBLE.md) | Completed Game Bible mapped 1:1 to `games/nightline/content.blood` and `games/nightline/assets/`. |
 
 ## Scope philosophy
 

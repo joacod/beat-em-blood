@@ -13,7 +13,7 @@
 | 2 | Generic Presentation Upgrades (Menus, Portrait Dialogs & VFX Juice) | `[x]` Complete | Autonomous | Interactive menus + layered `menus.png` + pixel chevrons; `Mode.Dialog` + `DialogTrigger`/`DialogScene` + `portraits.png` validation; `[Vfx; 8]` ring buffer + `vfx_live` + `Actor.flash: u8` (`<= 64B`) + `IdleArt` extra hero frames; 0 lint findings, 33/33 tests pass, `bench_fight` `76.01 ns/iter` (p95 `87.50`, RSS `1.5 MiB`). Blood `0.0.26` notes: `Game.dialog` has no `fn` default and uses `fn(move DialogTrigger) -> DialogScene` to avoid `view_escapes`; `test` forbids `needs`/`Stdio` layers so `portrait_padding_issues` is tested directly in memory. |
 | 3 | Showcase Story, Game Bible & Playable Content (`games/<showcase>/`) | `[x]` Complete | Interactive pick or autonomous | **NIGHTLINE** (`id: "nightline"`, title: `"NIGHTLINE"`, Midnight Neon Subway & Arcade). Neon palette (`cream 0xf3e8ff`, `gold 0xffe14d`, `aqua 0x22f2ff`, `red 0xff2a85`, `navy 0x090717`, `bar_bg 0x1e1336`); 2 stages (`LINE 9 SUBWAY` → `NEON ARCADE`) with 5 dialog triggers (`Opening`, `PreBoss(0,2)`, `StageClear(0)`, `PreBoss(1,2)`, `Ending`) & 6 planned portraits (`0..5`: KAI ×2, MIRA, CONDUCTOR VOLT, DJ KILOWATT ×2); `--demo` wired; 34/34 tests pass (zero-alloc `@budget` on both games). Temporary Breakwater placeholder assets ready for Phase 4 replacement under `games/nightline/assets/`. Note: `run_playtest` resets `stage_start` on any `Dialog -> Play` exit, so per-stage log reflects post-boss time (total run `3078` ticks). |
 | 4 | Showcase Pixel-Art Asset Production & Visual Polish (`games/<showcase>/assets/`) | `[x]` Complete | Autonomous (hybrid pipeline) | Produced all 9 custom Nightline pixel-art sheets under `games/nightline/assets/` (`372K` total): AI-illustrated `line9_sky.png` (58K), `arcade_sky.png` (52K), `story.png` (73K), `menus.png` (101K with stamped neon pixel headers & safe zones), and `portraits.png` (8.5K, 6 framed `48x48` busts; cell `5` overdrive variant derived from cell `4` after image-gen quota hit), plus pure-Python seamless `line9_road.png` (11K), `arcade_road.png` (13K), 60-frame shaded `fighters.png` (29K, `extra_hero_frames: true`), and `hud.png` (735B). Indexed PNGs accepted cleanly by libpng. Visual audit notes (minor engine quirks, left untouched for Phase 4): `boss_bar` text ghosts slightly through `draw_dialog_box` (`alpha = 0.94`) during `.PreBoss` dialog; `--scene stage_clear` renders raw `story.png` panel 1 because `Screen.draw` returns early when `s.story_art(next_idx)` succeeds (actual Nightline play uses `Mode.Dialog` for `.StageClear`). |
-| 5 | Docs, Rules, Skills & Templates Alignment | `[ ]` Pending | Autonomous | |
+| 5 | Docs, Rules, Skills & Templates Alignment | `[x]` Complete | Autonomous | Aligned `AGENTS.md`, `.agents/skills/beat-em-blood/SKILL.md`, `docs/{ARCHITECTURE,CONTENT,BUILD_YOUR_GAME,DESIGN_DIRECTION}.md`, `templates/GAME_BIBLE.md`, `games/nightline/GAME_BIBLE.md`, and `README.md` (minimal) to the `engine/` + `games/` cartridge architecture, interactive menus, `Mode.Dialog`/`portraits.png`, `[Vfx; 8]` juice, `extra_hero_frames`, layered `menus.png` safe zones, and dual-game CLI flags (`--demo`, `--game`, `--list-games`). Ready for Phase 6 final verification & spec removal. |
 | 6 | Final Verification, Cleanup & Spec Removal | `[ ]` Pending | Autonomous | Deletes this file |
 
 ## Goal & Guardrails
@@ -341,40 +341,40 @@ Produce real, cohesive indie-arcade pixel art matching `games/<showcase>/GAME_BI
 Update every documentation file, agent rule, skill, and template so the entire repository accurately describes the `engine/` + `games/` architecture, `Game` cartridge API, interactive menus, dialog/portraits, VFX juice, CLI flags, and the finished `<showcase>` reference demo.
 
 ### File-by-File Checklist
-- [ ] **[AGENTS.md](AGENTS.md)**:
+- [x] **[AGENTS.md](AGENTS.md)**:
   - Update paths (`engine/`, `games/breakwater/`, `games/<showcase>/`).
   - Document dual-game verification commands (`./beat` and `./beat --demo`).
   - Note `blood run beat.art.main` writes strictly to `games/breakwater/assets/` (never touches custom games).
   - Keep guidance concise and accurate.
-- [ ] **[.agents/skills/beat-em-blood/SKILL.md](.agents/skills/beat-em-blood/SKILL.md)** & **[agents/openai.yaml](.agents/skills/beat-em-blood/agents/openai.yaml)**:
+- [x] **[.agents/skills/beat-em-blood/SKILL.md](.agents/skills/beat-em-blood/SKILL.md)** & **[agents/openai.yaml](.agents/skills/beat-em-blood/agents/openai.yaml)**:
   - Point agents to `games/<showcase>/` (including its `GAME_BIBLE.md`) as the worked reference implementation.
   - Update module references to `engine/*.blood` and `Game` cartridge contract.
   - Document interactive menus, `DialogScene`/`portraits.png`, VFX ring buffer, and `--game`/`--demo`/`--list-games` CLI flags.
-- [ ] **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**:
+- [x] **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**:
   - Update module map (`engine/`, `games/breakwater/`, `games/<showcase>/`, `main.blood`, `games_tests.blood`).
   - Document the immutable `Game` cartridge pattern (zero-alloc non-capturing `fn` fields).
   - Document `Mode` flow including interactive menus, `Dialog` beats, layered `menus.png`, `portraits.png`, and `[Vfx; 8]` ring buffer.
   - Update CLI inspection flags section.
-- [ ] **[docs/CONTENT.md](docs/CONTENT.md)**:
+- [x] **[docs/CONTENT.md](docs/CONTENT.md)**:
   - Document `Game`, `CopyText`, `Palette`, `Rules`, `AssetPaths`, `DialogTrigger`/`DialogBeat`/`DialogScene`.
   - Document `menus.png` (`480×1080`) layered safe zones.
   - Document `portraits.png` (`288×48`, 6 cells of `48×48`, `>= 1 px` border padding).
   - Document optional hero row-3 extra cells (`7..9`).
   - Document adding a new game pack under `games/<name>/` and registering it in `main.blood`.
-- [ ] **[docs/BUILD_YOUR_GAME.md](docs/BUILD_YOUR_GAME.md)**:
+- [x] **[docs/BUILD_YOUR_GAME.md](docs/BUILD_YOUR_GAME.md)**:
   - Add guidance to study `games/<showcase>/` alongside `templates/GAME_BIBLE.md`.
   - Cover both workflows: (a) adding a game under `games/<name>/` inside a fork, and (b) stripping sample games when spinning out a standalone game repository.
   - Update all verification commands (`--game <id>`, `--demo`, `--scene dialog`, etc.).
-- [ ] **[docs/DESIGN_DIRECTION.md](docs/DESIGN_DIRECTION.md)**:
+- [x] **[docs/DESIGN_DIRECTION.md](docs/DESIGN_DIRECTION.md)**:
   - Reflect flow-first skippable portrait dialog beats and frictionless interactive menus under Core Genre Principles & Flexible/Default table.
-- [ ] **[templates/GAME_BIBLE.md](templates/GAME_BIBLE.md)**:
+- [x] **[templates/GAME_BIBLE.md](templates/GAME_BIBLE.md)**:
   - Add sections for **Dialog Beats** (opening, stage clear, pre-boss, ending), **`portraits.png` roster mapping**, and **`menus.png` panel safe-zone notes**.
-- [ ] **[README.md](README.md)**:
+- [x] **[README.md](README.md)**:
   - Minimal update per [AGENTS.md](AGENTS.md): mention `./beat --demo` (and `./beat --list-games`) alongside `./beat`, update Controls table for menu navigation and dialog skip, and verify links stay valid. Keep agent instructions, Blood tutorials, implementation notes, and benchmark results out of `README.md`.
 
 ### Phase 5 Exit Gate
-- [ ] Verify every markdown link, file path, symbol name, and CLI command against the current checkout.
-- [ ] `blood --frozen check`, `blood --frozen lint`, `blood --frozen test --release`, `blood --frozen build -o beat` pass.
+- [x] Verify every markdown link, file path, symbol name, and CLI command against the current checkout.
+- [x] `blood --frozen check`, `blood --frozen lint`, `blood --frozen test --release`, `blood --frozen build -o beat` pass.
 
 ---
 
