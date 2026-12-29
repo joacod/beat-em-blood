@@ -1,16 +1,20 @@
 namespace beat
 
 priv fn select_game(args: [str]) -> Option<beat.engine.Game> {
+    let demo = false
     let i: u64 = 0
     while i < args.len() {
         if args[i] == "--game" {
             if i + 1 >= args.len() { return .None }
             let id = args[i + 1]
             if id == "breakwater" { return .Some(beat.games.breakwater.game()) }
+            if id == "nightline" { return .Some(beat.games.nightline.game()) }
             return .None
         }
+        if args[i] == "--demo" { demo = true }
         i += 1
     }
+    if demo { return .Some(beat.games.nightline.game()) }
     .Some(beat.games.breakwater.game())
 }
 
@@ -163,7 +167,8 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.En
     let args = std.os.args()
     if args.contains("--list-games") {
         let bw = beat.games.breakwater.game()
-        std.sys.Stdio.write_out("${bw.id} - ${bw.title}\n")?
+        let nl = beat.games.nightline.game()
+        std.sys.Stdio.write_out("${bw.id} - ${bw.title}\n${nl.id} - ${nl.title}\n")?
         return 0
     }
     let .Some(g) = select_game(args) else {

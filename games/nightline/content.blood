@@ -1,0 +1,304 @@
+namespace beat.games.nightline
+
+priv fn rules() -> beat.engine.Rules {
+    beat.engine.Rules { special_cost: 9, stage_heal: 45, heal: 32, bonus: 600 }
+}
+
+priv fn move_data(s: beat.engine.Strike) -> beat.engine.Move {
+    let landing = rules().landing()
+    match s {
+        .Jab => beat.engine.Move { wind: 3, active: 3, end: 13, reach: 44, damage: 10, stun: 16, force: 2, step: 4, next: .Cross }
+        .Cross => beat.engine.Move { wind: 4, active: 3, end: 15, reach: 47, damage: 12, stun: 17, force: 3, step: 6, next: .Finish }
+        .Finish => beat.engine.Move { wind: 6, active: 4, end: 24, reach: 52, damage: 20, stun: 25, force: 9, step: 8, freeze: 5, knockdown: true }
+        .Kick => beat.engine.Move { wind: 7, active: 5, end: 27, reach: 58, depth: 19, damage: 24, stun: 24, force: 8, step: 5, freeze: 5, knockdown: true }
+        .AirPunch => beat.engine.Move { wind: 3, active: 10, end: landing, reach: 42, damage: 11, stun: 16, force: 3 }
+        .AirKick => beat.engine.Move { wind: 5, active: 15, end: landing, reach: 51, depth: 17, damage: 17, stun: 20, force: 6, freeze: 4, knockdown: true }
+        .Special => beat.engine.Move { wind: 3, active: 8, end: 25, reach: 64, depth: 26, damage: 23, stun: 24, force: 11, freeze: 5, knockdown: true, both_sides: true }
+        .Swing => beat.engine.Move { wind: 20, active: 4, end: 44, reach: 41, damage: 8, stun: 12, force: 5 }
+        .Slam => beat.engine.Move { wind: 27, active: 6, end: 51, reach: 53, depth: 17, damage: 15, stun: 17, force: 8, freeze: 5, knockdown: true }
+        .Flank => beat.engine.Move { wind: 14, active: 4, end: 32, reach: 44, damage: 7, stun: 12, force: 4, step: 8 }
+        .None => beat.engine.Move { wind: 0, active: 0, end: 0, reach: 0, damage: 0, stun: 0, force: 0 }
+    }
+}
+
+priv fn fighter(skin: i32) -> beat.engine.Fighter {
+    if skin == 4 { beat.engine.Fighter { hp: 145, speed: 2, attack: .Slam, rest: 21 } }
+    else if skin == 3 { beat.engine.Fighter { hp: 26, speed: 3, attack: .Flank, rest: 16 } }
+    else if skin == 2 { beat.engine.Fighter { hp: 72, speed: 1, attack: .Slam, rest: 29 } }
+    else if skin == 1 { beat.engine.Fighter { hp: 34, speed: 2, attack: .Swing, rest: 23 } }
+    else { beat.engine.Fighter { hp: 100, speed: 3, attack: .Jab, rest: 0 } }
+}
+
+priv fn stage(index: i32) -> beat.engine.Stage {
+    if index == 0 {
+        return beat.engine.Stage {
+            name: "LINE 9 SUBWAY",
+            district: "L I N E   0 9",
+            // Temporary Phase 3 placeholder assets; replaced by games/nightline/assets/* in Phase 4.
+            sky: "games/breakwater/assets/harbor.png",
+            road: "games/breakwater/assets/pier.png",
+            waves: 3,
+            intro_title: "STAGE 1: LINE 9",
+            intro_line: "STATIC SYNDICATE JAMMED THE LAST TRAIN.",
+            clear_line: "LINE 9 CLEAR. HEAD TO NEON ARCADE."
+        }
+    }
+    beat.engine.Stage {
+        name: "NEON ARCADE",
+        district: "A R C A D E   0 4",
+        // Temporary Phase 3 placeholder assets; replaced by games/nightline/assets/* in Phase 4.
+        sky: "games/breakwater/assets/yard_sky.png",
+        road: "games/breakwater/assets/yard_road.png",
+        waves: 3,
+        intro_title: "STAGE 2: NEON ARCADE",
+        intro_line: "KILOWATT RIGGED THE ROOFTOP GRID.",
+        clear_line: "THE MIDNIGHT GRID IS BACK ONLINE."
+    }
+}
+
+/// Coordinates are relative to the left edge of each successive 480 px section.
+priv fn encounter(stage_index: i32, wave_index: i32) -> beat.engine.Encounter {
+    if stage_index == 0 {
+        if wave_index == 0 {
+            return beat.engine.Encounter {
+                name: "TURNSTILE HALL",
+                crew: [
+                    beat.engine.Spawn { skin: 1, x: 284, y: 218 }, beat.engine.Spawn { skin: 1, x: 404, y: 184 },
+                    beat.engine.Spawn {}, beat.engine.Spawn {}
+                ],
+                drops: [
+                    beat.engine.Drop { live: true, heal: true, x: 196, y: 234 },
+                    beat.engine.Drop { live: true, heal: false, x: 344, y: 178 }
+                ]
+            }
+        }
+        if wave_index == 1 {
+            return beat.engine.Encounter {
+                name: "PLATFORM B",
+                crew: [
+                    beat.engine.Spawn { skin: 1, x: 316, y: 226 }, beat.engine.Spawn { skin: 3, x: 416, y: 182 },
+                    beat.engine.Spawn {}, beat.engine.Spawn {}
+                ],
+                reinforce: [
+                    beat.engine.Spawn { skin: 3, x: 440, y: 234 }, beat.engine.Spawn { skin: 2, x: 450, y: 190 },
+                    beat.engine.Spawn {}, beat.engine.Spawn {}
+                ],
+                has_reinforce: true,
+                drops: [
+                    beat.engine.Drop { live: true, heal: true, x: 188, y: 178 },
+                    beat.engine.Drop { live: true, heal: false, x: 348, y: 232 }
+                ]
+            }
+        }
+        return beat.engine.Encounter {
+            name: "EXPRESS BAY",
+            crew: [
+                beat.engine.Spawn { skin: 4, x: 388, y: 204, boss: true, hp: 135 },
+                beat.engine.Spawn { skin: 1, x: 306, y: 234 },
+                beat.engine.Spawn {}, beat.engine.Spawn {}
+            ],
+            boss_name: "CONDUCTOR VOLT",
+            boss_taunt: "LAST STOP ON LINE 9, KID!",
+            drops: [
+                beat.engine.Drop { live: true, heal: true, x: 164, y: 184 },
+                beat.engine.Drop {}
+            ]
+        }
+    }
+    if wave_index == 0 {
+        return beat.engine.Encounter {
+            name: "NEON ALLEY",
+            crew: [
+                beat.engine.Spawn { skin: 2, x: 350, y: 208 }, beat.engine.Spawn { skin: 3, x: 412, y: 180 },
+                beat.engine.Spawn { skin: 3, x: 430, y: 236 }, beat.engine.Spawn {}
+            ],
+            drops: [
+                beat.engine.Drop { live: true, heal: true, x: 188, y: 236 },
+                beat.engine.Drop { live: true, heal: false, x: 316, y: 182 }
+            ]
+        }
+    }
+    if wave_index == 1 {
+        return beat.engine.Encounter {
+            name: "CABINET ROW",
+            crew: [
+                beat.engine.Spawn { skin: 1, x: 296, y: 184 }, beat.engine.Spawn { skin: 1, x: 370, y: 236 },
+                beat.engine.Spawn { skin: 2, x: 434, y: 202 }, beat.engine.Spawn {}
+            ],
+            reinforce: [
+                beat.engine.Spawn { skin: 3, x: 444, y: 178 }, beat.engine.Spawn { skin: 2, x: 452, y: 232 },
+                beat.engine.Spawn {}, beat.engine.Spawn {}
+            ],
+            has_reinforce: true,
+            drops: [
+                beat.engine.Drop { live: true, heal: true, x: 186, y: 238 },
+                beat.engine.Drop { live: true, heal: false, x: 352, y: 180 }
+            ]
+        }
+    }
+    beat.engine.Encounter {
+        name: "ROOFTOP DECK",
+        crew: [
+            beat.engine.Spawn { skin: 4, x: 394, y: 204, boss: true, hp: 175 },
+            beat.engine.Spawn { skin: 3, x: 316, y: 180 },
+            beat.engine.Spawn {}, beat.engine.Spawn {}
+        ],
+        boss_name: "DJ KILOWATT",
+        boss_taunt: "TURN OFF THE LIGHTS FOREVER!",
+        drops: [
+            beat.engine.Drop { live: true, heal: true, x: 164, y: 184 },
+            beat.engine.Drop {}
+        ]
+    }
+}
+
+priv fn dialog(move trigger: beat.engine.DialogTrigger) -> beat.engine.DialogScene {
+    match trigger {
+        .Opening => beat.engine.DialogScene {
+            count: 2,
+            panel: 0,
+            beats: [
+                beat.engine.DialogBeat {
+                    speaker: "MIRA",
+                    portrait: 2,
+                    line1: "KAI! STATIC JUST KILLED LINE 9 POWER.",
+                    line2: "THEY ARE WIPING THE ARCADE SERVERS!"
+                },
+                beat.engine.DialogBeat {
+                    speaker: "KAI",
+                    portrait: 0,
+                    line1: "NOT ON MY SHIFT. STAY ON COMMS.",
+                    line2: "I WILL PUNCH THROUGH TO THE ROOF."
+                },
+                beat.engine.DialogBeat {},
+                beat.engine.DialogBeat {}
+            ]
+        }
+        .PreBoss { stage: 0, wave: 2 } => beat.engine.DialogScene {
+            count: 2,
+            panel: -1,
+            beats: [
+                beat.engine.DialogBeat {
+                    speaker: "CONDUCTOR VOLT",
+                    portrait: 3,
+                    line1: "NO TICKET, NO PASSAGE, COURIER.",
+                    line2: "KILOWATT OWNS EVERY TRACK TONIGHT."
+                },
+                beat.engine.DialogBeat {
+                    speaker: "KAI",
+                    portrait: 1,
+                    line1: "GOOD THING I WALKED DOWN HERE.",
+                    line2: "STEP OFF THE PLATFORM, VOLT!"
+                },
+                beat.engine.DialogBeat {},
+                beat.engine.DialogBeat {}
+            ]
+        }
+        .StageClear { stage: 0 } => beat.engine.DialogScene {
+            count: 2,
+            panel: 1,
+            beats: [
+                beat.engine.DialogBeat {
+                    speaker: "MIRA",
+                    portrait: 2,
+                    line1: "LINE 9 RELAYS ARE BACK ONLINE!",
+                    line2: "KILOWATT LOCKED DOWN NEON ARCADE."
+                },
+                beat.engine.DialogBeat {
+                    speaker: "KAI",
+                    portrait: 0,
+                    line1: "ONE MORE CLIMB TO THE ROOFTOP DECK.",
+                    line2: "KEEP THE CABINETS WARM FOR ME."
+                },
+                beat.engine.DialogBeat {},
+                beat.engine.DialogBeat {}
+            ]
+        }
+        .PreBoss { stage: 1, wave: 2 } => beat.engine.DialogScene {
+            count: 2,
+            panel: -1,
+            beats: [
+                beat.engine.DialogBeat {
+                    speaker: "DJ KILOWATT",
+                    portrait: 4,
+                    line1: "WELCOME TO THE MAIN STAGE, KID.",
+                    line2: "THIS WHOLE DISTRICT DROPS AT MIDNIGHT!"
+                },
+                beat.engine.DialogBeat {
+                    speaker: "KAI",
+                    portrait: 1,
+                    line1: "YOUR SET IS OVER, KILOWATT.",
+                    line2: "TIME TO PULL YOUR PLUG!"
+                },
+                beat.engine.DialogBeat {},
+                beat.engine.DialogBeat {}
+            ]
+        }
+        .Ending => beat.engine.DialogScene {
+            count: 2,
+            panel: 1,
+            beats: [
+                beat.engine.DialogBeat {
+                    speaker: "MIRA",
+                    portrait: 2,
+                    line1: "ROOFTOP BREAKER TRIPPED! WE ARE LIVE!",
+                    line2: "EVERY SCREEN ON LINE 9 JUST LIT UP."
+                },
+                beat.engine.DialogBeat {
+                    speaker: "KAI",
+                    portrait: 1,
+                    line1: "MIDNIGHT CIRCUIT IS OPEN FOR BUSINESS.",
+                    line2: "NEXT ROUND IS ON THE HOUSE."
+                },
+                beat.engine.DialogBeat {},
+                beat.engine.DialogBeat {}
+            ]
+        }
+        _ => beat.engine.DialogScene {}
+    }
+}
+
+pub fn game() -> beat.engine.Game {
+    beat.engine.Game {
+        id: "nightline",
+        title: "NIGHTLINE",
+        copy: beat.engine.CopyText {
+            district: "L I N E   0 9",
+            intro: "REBOOT THE GRID BEFORE MIDNIGHT",
+            opening_line_1: "STATIC SYNDICATE CUT THE LINE 9 POWER.",
+            opening_line_2: "BRAWL TO NEON ARCADE AND TRIP THE GRID.",
+            ending: "THE MIDNIGHT GRID IS BACK ONLINE",
+            defeat: "STATIC HOLDS THE NIGHTLINE",
+            hero_label: "KAI",
+            pause_header: "PAUSED",
+            victory_header: "GRID RESTORED",
+            defeat_header: "SIGNAL LOST",
+            title_foe_skin: 2
+        },
+        palette: beat.engine.Palette {
+            cream: 0xf3e8ff,
+            gold: 0xffe14d,
+            aqua: 0x22f2ff,
+            red: 0xff2a85,
+            navy: 0x090717,
+            bar_bg: 0x1e1336,
+            white: 0xffffff
+        },
+        rules: rules(),
+        // Temporary Phase 3 placeholders; Phase 4 swaps all sheets to games/nightline/assets/*.
+        assets: beat.engine.AssetPaths {
+            cast: "games/breakwater/assets/fighters.png",
+            ui_sheet: "games/breakwater/assets/hud.png",
+            menus: "",
+            story: "",
+            portraits: "",
+            extra_hero_frames: false
+        },
+        stages: 2,
+        move_data,
+        fighter,
+        stage,
+        encounter,
+        dialog
+    }.bake()
+}

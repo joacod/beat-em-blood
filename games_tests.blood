@@ -59,7 +59,7 @@ priv fn complete_game_run(g: beat.engine.Game, mut w: beat.engine.World) {
     }
 }
 
-test "game registry resolves default and breakwater and rejects unknown ids" {
+test "game registry resolves default, demo, breakwater and nightline and rejects unknown ids" {
     let empty: [str; 0] = []
     let .Some(def) = select_game(empty) else { assert false; return }
     assert def.id == "breakwater" && def.title == "BREAKWATER"
@@ -67,6 +67,14 @@ test "game registry resolves default and breakwater and rejects unknown ids" {
     let explicit: [str; 2] = ["--game", "breakwater"]
     let .Some(bw) = select_game(explicit) else { assert false; return }
     assert bw.id == "breakwater" && bw.stages == 2
+
+    let demo_args: [str; 1] = ["--demo"]
+    let .Some(demo) = select_game(demo_args) else { assert false; return }
+    assert demo.id == "nightline" && demo.title == "NIGHTLINE" && demo.stages == 2
+
+    let nl_args: [str; 2] = ["--game", "nightline"]
+    let .Some(nl) = select_game(nl_args) else { assert false; return }
+    assert nl.id == "nightline" && nl.title == "NIGHTLINE" && nl.stages == 2
 
     let unknown: [str; 2] = ["--game", "nope"]
     assert select_game(unknown).is_none()
@@ -187,4 +195,72 @@ test "route handles menu navigation, repeat suppression, z confirm and quit" {
     assert w.selected_stage == 1
     route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_ESCAPE, 0))
     assert w.menu_sub == .None
+}
+
+priv fn check_dialog_line(line: str) {
+    assert line.len() <= 40
+    for i in 0..line.len() {
+        let b = line.byte(i)
+        assert b >= 32 && b <= 95
+    }
+}
+
+priv fn check_dialog_scene(g: beat.engine.Game, trigger: beat.engine.DialogTrigger, expected: i32) {
+    let sc = g.dialog_info(trigger)
+    assert sc.count == expected
+    for i in 0..expected {
+        let b = sc.beats[i.to_u64()]
+        assert b.speaker.len() > 0
+        check_dialog_line(b.speaker)
+        check_dialog_line(b.line1)
+        check_dialog_line(b.line2)
+    }
+}
+
+test "nightline scenes, dialogs and full run win without heap allocation" {
+    let g = beat.games.nightline.game()
+    let title = beat.engine.setup_scene(g, "title", 0, 0)
+    assert title.mode == .Title
+    let dlg = beat.engine.setup_scene(g, "dialog", 0, 0)
+    assert dlg.mode == .Dialog && dlg.dialog_trigger is .Opening
+    let s0 = beat.engine.setup_scene(g, "play", 0, 0)
+    assert s0.mode == .Play && s0.stage == 0 && s0.wave == 0
+    let boss0 = beat.engine.setup_scene(g, "boss_intro", 0, 2)
+    assert boss0.mode == .Dialog && boss0.stage == 0 && boss0.wave == 2
+    let boss1 = beat.engine.setup_scene(g, "boss_intro", 1, 2)
+    assert boss1.mode == .Dialog && boss1.stage == 1 && boss1.wave == 2
+    let clear = beat.engine.setup_scene(g, "stage_clear", 0, 2)
+    assert clear.mode == .StageClear && clear.stage == 0
+    let won = beat.engine.setup_scene(g, "won", 1, 2)
+    assert won.mode == .Won
+    let lost = beat.engine.setup_scene(g, "lost", 0, 0)
+    assert lost.mode == .Lost
+
+    check_dialog_scene(g, .Opening, 2)
+    check_dialog_scene(g, .PreBoss { stage: 0, wave: 2 }, 2)
+    check_dialog_scene(g, .StageClear { stage: 0 }, 2)
+    check_dialog_scene(g, .PreBoss { stage: 1, wave: 2 }, 2)
+    check_dialog_scene(g, .Ending, 2)
+    assert g.dialog_info(.PreBoss { stage: 0, wave: 0 }).count == 0
+
+    let w_skip = beat.engine.fresh(g)
+    let p_skip = beat.engine.Pad {}
+    beat.engine.toggle(g, mut w_skip, mut p_skip, true)
+    assert w_skip.mode == .Dialog && w_skip.dialog_index == 0
+    beat.engine.toggle(g, mut w_skip, mut p_skip, false)
+    assert w_skip.mode == .Play
+
+    let w = beat.engine.fresh(g)
+    let p = beat.engine.Pad {}
+    beat.engine.toggle(g, mut w, mut p, true)
+    assert w.mode == .Dialog && w.dialog_index == 0
+    beat.engine.toggle(g, mut w, mut p, true)
+    assert w.mode == .Dialog && w.dialog_index == 1
+    beat.engine.toggle(g, mut w, mut p, true)
+    assert w.mode == .Play
+    complete_game_run(g, mut w)
+    assert w.mode == .Won
+    assert w.stage == 1 && w.wave == 2 && w.score > 0
+    beat.engine.toggle(g, mut w, mut p, true)
+    assert w.stage == 0 && w.wave == 0 && w.camera == 0 && w.score == 0
 }

@@ -11,7 +11,7 @@
 | --- | --- | --- | --- | --- |
 | 1 | Engine/Game Decoupling (`Game` Cartridge & Folder Split) | `[x]` Complete | Autonomous | Decoupled `engine/` + `games/breakwater/`; `Game.bake()` caches `moves`/`fighters` (bench `66.04` -> `70.80 ns/iter`, RSS `1.6` -> `1.5 MiB`); fixed `--smoke` to be mode-driven; Blood `0.0.26` stored `fn` fields bound via local before calling |
 | 2 | Generic Presentation Upgrades (Menus, Portrait Dialogs & VFX Juice) | `[x]` Complete | Autonomous | Interactive menus + layered `menus.png` + pixel chevrons; `Mode.Dialog` + `DialogTrigger`/`DialogScene` + `portraits.png` validation; `[Vfx; 8]` ring buffer + `vfx_live` + `Actor.flash: u8` (`<= 64B`) + `IdleArt` extra hero frames; 0 lint findings, 33/33 tests pass, `bench_fight` `76.01 ns/iter` (p95 `87.50`, RSS `1.5 MiB`). Blood `0.0.26` notes: `Game.dialog` has no `fn` default and uses `fn(move DialogTrigger) -> DialogScene` to avoid `view_escapes`; `test` forbids `needs`/`Stdio` layers so `portrait_padding_issues` is tested directly in memory. |
-| 3 | Showcase Story, Game Bible & Playable Content (`games/<showcase>/`) | `[ ]` Pending | Interactive pick or autonomous | Record chosen showcase ID/name & theme here |
+| 3 | Showcase Story, Game Bible & Playable Content (`games/<showcase>/`) | `[x]` Complete | Interactive pick or autonomous | **NIGHTLINE** (`id: "nightline"`, title: `"NIGHTLINE"`, Midnight Neon Subway & Arcade). Neon palette (`cream 0xf3e8ff`, `gold 0xffe14d`, `aqua 0x22f2ff`, `red 0xff2a85`, `navy 0x090717`, `bar_bg 0x1e1336`); 2 stages (`LINE 9 SUBWAY` → `NEON ARCADE`) with 5 dialog triggers (`Opening`, `PreBoss(0,2)`, `StageClear(0)`, `PreBoss(1,2)`, `Ending`) & 6 planned portraits (`0..5`: KAI ×2, MIRA, CONDUCTOR VOLT, DJ KILOWATT ×2); `--demo` wired; 34/34 tests pass (zero-alloc `@budget` on both games). Temporary Breakwater placeholder assets ready for Phase 4 replacement under `games/nightline/assets/`. Note: `run_playtest` resets `stage_start` on any `Dialog -> Play` exit, so per-stage log reflects post-boss time (total run `3078` ticks). |
 | 4 | Showcase Pixel-Art Asset Production & Visual Polish (`games/<showcase>/assets/`) | `[ ]` Pending | Autonomous (hybrid pipeline) | |
 | 5 | Docs, Rules, Skills & Templates Alignment | `[ ]` Pending | Autonomous | |
 | 6 | Final Verification, Cleanup & Spec Removal | `[ ]` Pending | Autonomous | Deletes this file |
@@ -295,12 +295,12 @@ Lock the showcase theme, story/history, characters, dialog beats, palette, and 2
    - Record the chosen showcase ID, title, and theme summary in the **Phase Status** table at the top of this spec (plus any handoff notes for Phase 4 art production).
 
 ### Phase 3 Exit Gate
-- [ ] **Zero** showcase-specific branches added to `engine/`.
-- [ ] `games/<showcase>/GAME_BIBLE.md` is complete with no blank placeholders.
-- [ ] `./beat --list-games` prints both `breakwater` and `<showcase>`.
-- [ ] `./beat --demo --validate-assets`, `./beat --demo --playtest`, and `./beat --demo --smoke` pass.
-- [ ] `./beat --validate-assets`, `./beat --playtest`, and `./beat --smoke` pass.
-- [ ] `blood --frozen check`, `blood --frozen lint`, `blood --frozen test --release`, and `blood --frozen build -o beat` pass.
+- [x] **Zero** showcase-specific branches added to `engine/`.
+- [x] `games/<showcase>/GAME_BIBLE.md` is complete with no blank placeholders.
+- [x] `./beat --list-games` prints both `breakwater` and `<showcase>`.
+- [x] `./beat --demo --validate-assets`, `./beat --demo --playtest`, and `./beat --demo --smoke` pass.
+- [x] `./beat --validate-assets`, `./beat --playtest`, and `./beat --smoke` pass.
+- [x] `blood --frozen check`, `blood --frozen lint`, `blood --frozen test --release`, and `blood --frozen build -o beat` pass.
 
 ---
 
