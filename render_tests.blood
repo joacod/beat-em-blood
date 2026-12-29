@@ -45,3 +45,42 @@ test "animation selects windup, strike, recovery and knockout cells" {
     a.pose = .Out
     assert frame(a) == 9
 }
+
+test "jump animation uses fourth row and falls back for three-row sheets" {
+    let a = Actor { pose: .Jump, jump: 1 }
+    assert frame(a, true) == 10 && frame(a, false) == 3
+    a.jump = TAKEOFF + 2
+    assert frame(a, true) == 11 && frame(a, false) == 1
+    a.jump = TAKEOFF + HALF_FLIGHT
+    assert frame(a, true) == 12 && frame(a, false) == 2
+    a.jump = LANDING - 2
+    assert frame(a, true) == 13 && frame(a, false) == 2
+    a.jump = LANDING
+    assert frame(a, true) == 10 && frame(a, false) == 3
+
+    begin(mut a, .AirPunch)
+    a.jump = TAKEOFF + 8
+    a.age = move_data(.AirPunch).wind
+    assert frame(a, true) == 14 && frame(a, false) == 4
+
+    begin(mut a, .AirKick)
+    a.jump = TAKEOFF + 8
+    a.age = move_data(.AirKick).wind
+    assert frame(a, true) == 15 && frame(a, false) == 7
+
+    let s = Screen {
+        win: ui.Window.headless(ui.tokens.Theme.Dark), sky: dummy(720, 270),
+        cast: dummy(800, 288), hud: dummy(128, 64), road: dummy(480, 270)
+    }
+    s.resize(960.0, 540.0)
+    s.win.core.fb.images.reserve(384)
+    let w = fresh()
+    w.mode = .Play
+    w.hero.pose = .Jump
+    w.hero.jump = TAKEOFF + HALF_FLIGHT
+    draw_frame(mut s, w)
+    assert s.win.core.fb.images.len() > 0
+    w.mode = .Pause
+    draw_frame(mut s, w)
+    assert s.win.core.fb.images.len() > 0
+}

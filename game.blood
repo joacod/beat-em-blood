@@ -43,18 +43,20 @@ pub fn toggle(mut w: World, mut pad: Pad, enter: bool) {
     }
     pad = Pad {}
     w.buffer = 0
+    w.jump_buffer = 0
 }
 
 pub fn step(mut w: World, mut pad: Pad) {
     if w.mode != .Play { return }
     fight(mut w, pad)
     pad.pressed = .None
+    pad.jump = false
     if w.hero.hp == 0 {
         if w.hero.age >= 24 { w.mode = .Lost }
         return
     }
     for item in mut w.pickups {
-        if !item.live || (item.x - w.hero.x).abs() > 16 || (item.y - w.hero.y).abs() > 12 { continue }
+        if !item.live || elevation(w.hero) > 0 || (item.x - w.hero.x).abs() > 16 || (item.y - w.hero.y).abs() > 12 { continue }
         if item.heal {
             let full = fighter(0).hp
             if w.hero.hp == full { continue }

@@ -41,9 +41,35 @@ priv fn limb(mut s: image.Image, x: i32, y: i32, dx: i32, dy: i32, c: u32) {
     line(mut s, x, y, dx, dy, 7, c)
 }
 
+// Knee and ankle offsets from the foot anchor. The trailing leg folds back
+// while the leading knee rises, then the feet open out for the landing.
+priv fn jump_leg(frame: i32, front: bool) -> [i32; 4] {
+    match frame {
+        10 => if front { [18, -13, 13, -5] } else { [-5, -10, -16, -5] }
+        11 => if front { [14, -27, 10, -15] } else { [-5, -12, -16, -8] }
+        12 => if front { [15, -28, 10, -17] } else { [-3, -12, -16, -17] }
+        13 => if front { [13, -17, 18, -6] } else { [0, -10, -12, -9] }
+        14 => if front { [12, -17, 6, -7] } else { [-6, -13, -19, -15] }
+        _ => if front { [16, -16, 31, -9] } else { [-3, -10, -16, -14] }
+    }
+}
+
+// Elbow and fist offsets from the chest.
+priv fn jump_arm(frame: i32, front: bool) -> [i32; 4] {
+    match frame {
+        10 => if front { [8, 10, 17, 5] } else { [-16, 5, -10, 12] }
+        11 => if front { [13, -4, 12, -16] } else { [-14, 8, -6, 12] }
+        12 => if front { [13, 4, 18, -6] } else { [-9, 9, 3, 4] }
+        13 => if front { [14, 6, 20, 0] } else { [-14, 7, -21, 1] }
+        14 => if front { [16, 11, 26, 21] } else { [-17, 3, -22, -6] }
+        _ => if front { [9, 9, 17, 4] } else { [-14, 7, -4, 10] }
+    }
+}
+
 priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
-    let x = frame * 80 + 36
-    let y = row * 72 + 67
+    let jump = frame >= 10
+    let x = frame % 10 * 80 + 36
+    let y = (if jump { 3 } else { row }) * 72 + 67
     let coat: u32 = if row == 0 { 0x18dbd2 } else if row == 1 { 0xff4857 } else { 0xb483ff }
     let dark: u32 = if row == 0 { 0x16788c } else if row == 1 { 0x9d2a52 } else { 0x6238a3 }
     let skin: u32 = if row == 2 { 0xcf7959 } else { 0xffad76 }
@@ -57,6 +83,10 @@ priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
     }
     let lean: i32 = if frame == 8 { -9 } else if frame == 3 { -4 } else if frame >= 4 && frame < 7 { 6 } else { 1 }
     let dip: i32 = if frame == 3 { 5 } else if frame == 2 || frame == 8 { 3 } else { 0 }
+    if jump {
+        lean = match frame { 10 => 7, 11 => 3, 12 => 5, 14 => 8, 15 => -6, _ => 0 }
+        if frame == 10 { dip = 9 }
+    }
     let stride: i32 = if frame == 1 { 14 } else if frame == 2 { 4 } else { 10 }
     let hip = y - 21 + dip
     let chest = y - 38 + dip
@@ -67,6 +97,13 @@ priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
         let fy = if kick { y - 34 } else { y - 5 }
         let knee = if kick { x + 17 } else { (x + fx) / 2 + 3 }
         let ky = if kick { y - 29 } else { y - 14 }
+        if jump {
+            let leg = jump_leg(frame, i == 1)
+            knee = x + leg[0]
+            ky = y + leg[1]
+            fx = x + leg[2]
+            fy = y + leg[3]
+        }
         limb(mut s, x, hip, knee - x, ky - hip, pants)
         limb(mut s, knee, ky, fx - knee, fy - ky, pants)
         box(mut s, fx - 5, fy - 2, 14, 7, INK)
@@ -88,7 +125,8 @@ priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
     box(mut s, hx + 4, chest - 12, 2, 1, LIGHT)
     if row == 0 {
         box(mut s, hx - 8, chest - 15, 15, 2, 0xffc446)
-        line(mut s, hx - 8, chest - 14, -9, 4 + dip, 2, 0xffab32)
+        let tail = match frame { 11 => 11, 12 => 1, 13 => -7, 14 | 15 => -3, _ => 4 + dip }
+        line(mut s, hx - 8, chest - 14, if jump { -15 } else { -9 }, tail, 2, 0xffab32)
     } else if row == 1 {
         box(mut s, hx - 5, chest - 23, 7, 8, coat)
         box(mut s, hx - 3, chest - 23, 5, 2, LIGHT)
@@ -103,6 +141,13 @@ priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
         let hy = if jab && frame == 6 { chest - 17 } else if jab { chest - 2 } else if frame == 8 { chest + 13 } else { chest - 3 + i * 4 }
         let ex = if jab { (hand + sx) / 2 } else { sx + 3 }
         let ey = if jab { (hy + chest) / 2 } else { chest + 8 }
+        if jump {
+            let arm = jump_arm(frame, i == 0)
+            ex = cx + arm[0]
+            ey = chest + arm[1]
+            hand = cx + arm[2]
+            hy = chest + arm[3]
+        }
         limb(mut s, sx, chest, ex - sx, ey - chest, dark)
         limb(mut s, ex, ey, hand - ex, hy - ey, if jab { LIGHT } else { coat })
         box(mut s, hand - 4, hy - 5, 10, 10, INK)
@@ -112,10 +157,11 @@ priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
 }
 
 priv fn cast_sheet() -> image.Image {
-    let s = sheet(800, 216)
+    let s = sheet(800, 288)
     for r in 0i32..3i32 {
         for c in 0i32..10i32 { sprite(mut s, r, c) }
     }
+    for c in 10i32..16i32 { sprite(mut s, 0, c) }
     move s
 }
 

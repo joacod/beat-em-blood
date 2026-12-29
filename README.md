@@ -19,9 +19,10 @@ For later runs, just use `./beat` from the same directory.
 | Key | Action |
 | --- | --- |
 | Enter | Start or play again |
-| WASD or arrows | Move and change lanes |
-| J | Punch. Tap repeatedly for a three-hit combo |
-| K | Kick enemies back |
+| Arrows | Move and change lanes (steers in mid-air) |
+| Z | Punch. Tap repeatedly for a three-hit combo, or press in mid-air |
+| X | Kick enemies back, or flying kick in mid-air |
+| Space | Jump over attacks |
 | Esc or Enter | Pause or resume |
 
 Line up your feet with an opponent’s to land a hit. When **!** appears, dodge or interrupt their attack. Follow **GO** to the next fight.

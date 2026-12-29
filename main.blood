@@ -6,12 +6,13 @@ pub fn key(mut p: Pad, ev: ui.engine.HostEvent) {
     if !text && ev.kind != ui.engine.EV_KEY && down { return }
     if down && (ev.mods & (ui.engine.MOD_REPEAT | 13)) != 0 { return }
     let ch = if text { ev.b } else { ev.a }
-    if ch == ui.engine.HOST_KEY_LEFT || ch == 97 || ch == 65 { p.left = down }
-    if ch == ui.engine.HOST_KEY_RIGHT || ch == 100 || ch == 68 { p.right = down }
-    if ch == ui.engine.HOST_KEY_UP || ch == 119 || ch == 87 { p.up = down }
-    if ch == ui.engine.HOST_KEY_DOWN || ch == 115 || ch == 83 { p.down = down }
-    if down && (ch == 106 || ch == 74) { p.pressed = .Jab }
-    if down && (ch == 107 || ch == 75) { p.pressed = .Kick }
+    if ch == ui.engine.HOST_KEY_LEFT { p.left = down }
+    if ch == ui.engine.HOST_KEY_RIGHT { p.right = down }
+    if ch == ui.engine.HOST_KEY_UP { p.up = down }
+    if ch == ui.engine.HOST_KEY_DOWN { p.down = down }
+    if down && ch == ui.engine.HOST_KEY_SPACE { p.jump = true }
+    if down && (ch == 'z' || ch == 'Z') { p.pressed = .Jab }
+    if down && (ch == 'x' || ch == 'X') { p.pressed = .Kick }
 }
 
 priv fn snapshot(mut s: Screen) -> u8 needs { ui.WindowHost, std.sys.Fs }
@@ -52,6 +53,7 @@ priv fn play(mut s: Screen, mut w: World, smoke: bool) -> u8 needs { ui.WindowHo
     let started = last
     let frames: u64 = 0
     let submitted: u64 = 0
+    let jumped = false
     let timer = Timer {}
     let pad = Pad {}
     let dirty = true
@@ -63,10 +65,12 @@ priv fn play(mut s: Screen, mut w: World, smoke: bool) -> u8 needs { ui.WindowHo
             if smoke {
                 if frames == 0 {
                     let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ENTER, 0)
-                    let _ = s.win.post_event(ui.engine.EV_TEXT, 0, 0, 100)
+                    let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_RIGHT, 0)
                 }
-                if frames == 27 { let _ = s.win.post_event(ui.engine.EV_KEY_UP, 0, 100, 0) }
-                if frames >= 27 && frames % 10 == 7 { let _ = s.win.post_event(ui.engine.EV_TEXT, 0, 0, 107) }
+                if frames == 10 { let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_SPACE, 0) }
+                if elevation(w.hero) > 0 { jumped = true }
+                if frames == 27 { let _ = s.win.post_event(ui.engine.EV_KEY_UP, 0, ui.engine.HOST_KEY_RIGHT, 0) }
+                if frames >= 27 && frames % 10 == 7 { let _ = s.win.post_event(ui.engine.EV_TEXT, 0, 0, 'x') }
                 frames += 1
             }
         }
@@ -74,7 +78,7 @@ priv fn play(mut s: Screen, mut w: World, smoke: bool) -> u8 needs { ui.WindowHo
         let count = s.win.poll(if w.mode == .Play { wait } else { 250 }, mut events)
         if smoke && std.sys.Clock.now() - started >= 3_000_000_000 {
             std.sys.Stdio.eprintln("3s smoke   $frames frame submissions   $submitted scheduled ticks   ${w.score} points")
-            return if w.score > 0 && submitted > 120 { 0 } else { 5 }
+            return if jumped && w.score > 0 && submitted > 120 { 0 } else { 5 }
         }
         for i in 0..count {
             let ev = events[i]

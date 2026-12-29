@@ -17,12 +17,12 @@ pub struct Screen {
 @derive(Copy, Show)
 pub enum AssetError { Dimensions, Upload }
 
-priv fn upload(mut win: ui.Window, path: str, w: i32, h: i32) -> Texture
+priv fn upload(mut win: ui.Window, path: str, w: i32, h: i32, legacy_h: i32 = 0) -> Texture
     needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio }
     fails { image.Error, std.sys.IoError, AssetError } {
     if !std.sys.Fs.exists(path)? { std.sys.Stdio.eprintln("Missing $path. Launch from the game directory.") }
     let source = image.png_decode(std.sys.Fs.read(path)?, image.Caps { max_pixels: (w * h).to_u64() }, .Libpng)?
-    if source.w != w.to_u32() || source.h != h.to_u32() {
+    if source.w != w.to_u32() || (source.h != h.to_u32() && source.h != legacy_h.to_u32()) {
         std.sys.Stdio.eprintln("Expected $path to be ${w}x$h")
         fail AssetError.Dimensions
     }
@@ -30,7 +30,7 @@ priv fn upload(mut win: ui.Window, path: str, w: i32, h: i32) -> Texture
     let big = image.resample(source, source.w * 3, source.h * 3, .Nearest)?
     let id = win.upload_image(big.pixels, big.w.to_u64(), big.h.to_u64())
     if id.is_none() { fail AssetError.Upload }
-    Texture { id, w, h }
+    Texture { id, w, h: source.h.to_i32() }
 }
 
 pub fn screen(move win: ui.Window) -> Screen
@@ -40,7 +40,7 @@ pub fn screen(move win: ui.Window) -> Screen
     win.core.fb.images.reserve(384)
     let sky = upload(mut win, SKY, 720, 270)?
     let road = upload(mut win, ROAD, 480, 270)?
-    let cast = upload(mut win, CAST, 800, 216)?
+    let cast = upload(mut win, CAST, 800, 288, 216)?
     let hud = upload(mut win, UI_SHEET, 128, 64)?
     let menus: Option<Texture> = if std.sys.Fs.exists(MENUS)? {
         .Some(upload(mut win, MENUS, 480, 1080)?)
@@ -100,9 +100,24 @@ priv fn Screen.label(mut s: Screen, x: i32, y: i32, text: str, size: i32, color:
     }
 }
 
-pub fn frame(a: Actor) -> i32 {
+/// Cells 10 onward are on the optional fourth row, reserved for the hero.
+pub fn frame(a: Actor, jump_art: bool = true) -> i32 {
+    if a.jump > 0 && (a.pose == .Jump || a.pose == .Attack) {
+        if a.jump <= TAKEOFF || a.jump >= LANDING { return if jump_art { 10 } else { 3 } }
+        if a.pose == .Attack {
+            let m = move_data(a.strike)
+            if a.age >= m.wind && a.age < m.wind + m.active {
+                if a.strike == .AirKick { return if jump_art { 15 } else { 7 } }
+                return if jump_art { 14 } else { 4 }
+            }
+        }
+        let t = a.jump - TAKEOFF
+        if !jump_art { return if t < HALF_FLIGHT { 1 } else { 2 } }
+        if t < HALF_FLIGHT * 2 / 3 { return 11 }
+        return if t < HALF_FLIGHT * 4 / 3 { 12 } else { 13 }
+    }
     match a.pose {
-        .Idle => 0
+        .Idle | .Jump => 0
         .Walk => if a.age % 16 < 8 { 1 } else { 2 }
         .Hurt => 8
         .Out => 9
@@ -111,10 +126,10 @@ pub fn frame(a: Actor) -> i32 {
             if a.age < m.wind { return 3 }
             if a.age >= m.wind + m.active + 3 { return 0 }
             match a.strike {
-                .Jab | .Swing => 4
+                .Jab | .Swing | .AirPunch => 4
                 .Cross => 5
                 .Finish | .Slam => 6
-                .Kick => 7
+                .Kick | .AirKick => 7
                 .None => 0
             }
         }
@@ -126,12 +141,16 @@ priv fn Screen.actor(mut s: Screen, a: Actor, camera: i32, show_bar: bool = true
     let x = a.x - camera
     let y = a.y
     if x < -48 || x > WIDTH + 48 { return }
-    s.fill(x - 19, y - 3, 38, 6, NAVY, 0.55)
+    let lift = elevation(a)
+    let radius = 19 - lift * 7 / JUMP_HEIGHT
+    s.fill(x - radius, y - 3, radius * 2, 6, NAVY, 0.55)
     let flip = a.face < 0
-    let sx = frame(a) * 80 + (if flip { 80 } else { 0 })
+    let cell = frame(a, s.cast.h == 288 && a.skin == 0)
+    let sx = cell % 10 * 80 + (if flip { 80 } else { 0 })
+    let row = if cell >= 10 { 3 } else { a.skin }
     let bob: i32 = if a.pose == .Idle && a.age % 52 < 26 { 1 } else { 0 }
-    s.blit(s.cast, x - (if flip { 44 } else { 36 }), y - 67 + bob, 80, 72,
-        sx, a.skin * 72, 80 * a.face, 72)
+    s.blit(s.cast, x - (if flip { 44 } else { 36 }), y - 67 - lift + bob, 80, 72,
+        sx, row * 72, 80 * a.face, 72)
     if a.skin != 0 && a.hp > 0 && show_bar {
         s.fill(x - 16, y - 69, 32, 5, NAVY)
         s.fill(x - 15, y - 68, a.hp * 30 / fighter(a.skin).hp, 3, RED)
@@ -208,7 +227,8 @@ pub fn Screen.draw(mut s: Screen, w: World) {
     let header = if w.mode == .Pause { "PAUSED" } else if w.mode == .Lost { "KNOCKED OUT" } else { "PIER CLEAR" }
     s.center(100, header, 3, CREAM)
     if w.mode == .Pause {
-        s.center(137, "MOVE  WASD / ARROWS    J  PUNCH    K  KICK", 1, WHITE)
+        s.center(132, "ARROWS MOVE   Z PUNCH   X KICK   SPACE JUMP", 1, WHITE)
+        s.center(147, "PUNCH OR KICK IN THE AIR", 1, AQUA)
         s.center(164, "ENTER TO RESUME", 1, GOLD)
     } else {
         s.center(136, if w.mode == .Won { ENDING } else { DEFEAT }, 1, WHITE)
@@ -238,5 +258,5 @@ priv fn Screen.title(mut s: Screen) {
     s.fill(142, 194, 196, 3, AQUA)
     s.center(173, "ENTER TO START", 2, GOLD)
     s.fill(0, 229, WIDTH, 25, NAVY)
-    s.center(238, "WASD / ARROWS  MOVE     J  PUNCH     K  KICK     ESC  PAUSE", 1, CREAM)
+    s.center(238, "ARROWS  MOVE     Z  PUNCH     X  KICK     SPACE  JUMP     ESC  PAUSE", 1, CREAM)
 }

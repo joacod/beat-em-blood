@@ -22,3 +22,18 @@ test "belt movement and camera stay within the unlocked encounter" {
     }
     assert w.hero.x == 498 && w.hero.y == FRONT && w.hero.face == -1
 }
+
+test "jump elevation peaks symmetrically and air steering preserves attack facing" {
+    assert elevation(Actor {}) == 0
+    assert elevation(Actor { jump: TAKEOFF }) == 0
+    assert elevation(Actor { jump: TAKEOFF + 1 }) > 0
+    assert elevation(Actor { jump: TAKEOFF + HALF_FLIGHT }) == JUMP_HEIGHT
+    assert elevation(Actor { jump: TAKEOFF + 6 }) == elevation(Actor { jump: LANDING - 6 })
+    assert elevation(Actor { jump: LANDING }) == 0
+    let a = Actor { x: 100, y: 200, face: 1, jump: TAKEOFF + 4, pose: .Jump }
+    steer(mut a, -3, -2, 18, 462)
+    assert a.x == 97 && a.y == 198 && a.face == -1 && a.pose == .Jump
+    begin(mut a, .AirKick)
+    steer(mut a, 3, 2, 18, 462)
+    assert a.x == 100 && a.y == 200 && a.face == -1 && a.pose == .Attack
+}

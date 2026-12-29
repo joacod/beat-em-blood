@@ -1,5 +1,12 @@
 namespace beat
 
+pub const TAKEOFF: i32 = 2
+pub const HALF_FLIGHT: i32 = 16
+pub const LANDING: i32 = TAKEOFF + 2 * HALF_FLIGHT
+pub const JUMP_END: i32 = LANDING + 3
+pub const JUMP_HEIGHT: i32 = 44
+pub const CLEARANCE: i32 = 32
+
 @derive(Copy)
 pub struct Move {
     wind: i32
@@ -21,6 +28,8 @@ pub fn move_data(s: Strike) -> Move {
         .Cross => Move { wind: 4, active: 3, end: 16, reach: 47, damage: 11, stun: 17, force: 3, step: 6, next: .Finish }
         .Finish => Move { wind: 6, active: 4, end: 25, reach: 52, damage: 19, stun: 25, force: 9, step: 8, freeze: 5 }
         .Kick => Move { wind: 8, active: 5, end: 29, reach: 58, depth: 19, damage: 23, stun: 24, force: 8, step: 5, freeze: 5 }
+        .AirPunch => Move { wind: 3, active: 10, end: LANDING, reach: 42, damage: 10, stun: 16, force: 3 }
+        .AirKick => Move { wind: 5, active: 15, end: LANDING, reach: 51, depth: 17, damage: 16, stun: 20, force: 6, freeze: 4 }
         .Swing => Move { wind: 20, active: 4, end: 45, reach: 41, damage: 8, stun: 12, force: 5 }
         .Slam => Move { wind: 28, active: 6, end: 52, reach: 53, depth: 17, damage: 15, stun: 17, force: 8, freeze: 5 }
         .None => Move { wind: 0, active: 0, end: 0, reach: 0, damage: 0, stun: 0, force: 0 }

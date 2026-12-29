@@ -18,7 +18,7 @@ pub fn Timer.advance(mut t: Timer, elapsed: u64) -> u64 {
 }
 
 @derive(Copy, Eq)
-pub enum Strike { None, Jab, Cross, Finish, Kick, Swing, Slam }
+pub enum Strike { None, Jab, Cross, Finish, Kick, AirPunch, AirKick, Swing, Slam }
 
 @derive(Copy)
 pub struct Pad {
@@ -26,11 +26,12 @@ pub struct Pad {
     right: bool = false
     up: bool = false
     down: bool = false
+    jump: bool = false
     pressed: Strike = .None
 }
 
 @derive(Copy, Eq)
-pub enum Pose { Idle, Walk, Attack, Hurt, Out }
+pub enum Pose { Idle, Walk, Jump, Attack, Hurt, Out }
 
 @derive(Copy)
 pub struct Actor {
@@ -41,6 +42,7 @@ pub struct Actor {
     hp: i32 = 0
     pose: Pose = .Idle
     age: i32 = 0
+    jump: i32 = 0
     strike: Strike = .None
     victims: u64 = 0
     stun: i32 = 0
@@ -60,6 +62,7 @@ pub struct World {
     ticks: u64 = 0
     stop: i32 = 0
     buffer: i32 = 0
+    jump_buffer: i32 = 0
     queued: Strike = .None
     score: i32 = 0
     chain: i32 = 0
@@ -69,10 +72,23 @@ pub struct World {
     spark: i32 = 0
 }
 
+/// Keep the lane and shadow at the feet's ground projection throughout the arc.
+pub fn elevation(a: Actor) -> i32 {
+    if a.jump <= TAKEOFF || a.jump >= LANDING { return 0 }
+    let t = a.jump - TAKEOFF
+    JUMP_HEIGHT * t * (2 * HALF_FLIGHT - t) / (HALF_FLIGHT * HALF_FLIGHT)
+}
+
 pub fn steer(mut a: Actor, dx: i32, dy: i32, lo: i32, hi: i32) {
-    if dx != 0 { a.face = if dx > 0 { 1 } else { -1 } }
     a.x = std.num.clamp(a.x + dx, lo, hi)
     a.y = std.num.clamp(a.y + dy, BACK, FRONT)
+    // A flying strike can drift but keeps its original facing and hit mask.
+    if a.pose == .Attack { return }
+    if dx != 0 { a.face = if dx > 0 { 1 } else { -1 } }
+    if a.jump > 0 {
+        a.pose = .Jump
+        return
+    }
     let next: Pose = if dx == 0 && dy == 0 { .Idle } else { .Walk }
     if next != a.pose { a.age = 0 }
     a.pose = next

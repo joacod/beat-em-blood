@@ -25,19 +25,21 @@ Use `fighter(skin)` for health, movement speed, enemy attacks and rest time. Use
 
 An attack press stays buffered for up to 12 unfrozen ticks. A swing can hit several enemies, each only once. Keep timing in the move data. [The renderer](../render.blood) selects a pose from the current move and its age.
 
+Jump timing and arc height live in `content.blood` (`TAKEOFF`, `HALF_FLIGHT`, `LANDING`, `JUMP_END`, `JUMP_HEIGHT`, `CLEARANCE`). Pressing punch or kick in mid-air triggers `AirPunch` or `AirKick` (one strike per jump, cancelled on landing).
+
 ## Art
 
 Paths are relative to the game directory. Keep the sheet dimensions and cell layout. Coordinates start at the top left. Use straight alpha for transparent PNGs and leave transparent padding around sprites.
 
 | File under `assets/` | Pixels | Layout |
 | --- | --- | --- |
-| `fighters.png` | 800 × 216 | Three rows of ten 80 × 72 cells. Hero, regular enemy, heavy enemy. |
+| `fighters.png` | 800 × 288 | Four rows of ten 80 × 72 cells: hero, regular enemy, heavy enemy, and an optional fourth row of six hero jump poses. Older 800 × 216 three-row sheets still load using fallback poses. |
 | `harbor.png` | 720 × 270 | Distant panorama viewed through a scrolling 480-pixel window. |
 | `pier.png` | 480 × 270 | Horizontally repeating street. Leave areas transparent to reveal the panorama. |
 | `hud.png` | 128 × 64 | Bitmap font, fill swatch and pickups. |
 | `menus.png` | 480 × 1080 | Optional. Stack four 480 × 270 panels vertically in title, pause, victory and defeat order. Include the prompts. Omit the file to use built-in menus. |
 
-Draw fighters facing right with the foot anchor at (36, 67) in each cell. The engine mirrors them for left-facing poses. From left to right the columns are idle, walk A, walk B, wind-up, jab, cross, finisher, kick, hurt and KO.
+Draw fighters facing right with the foot anchor at (36, 67) in each cell. The engine mirrors them for left-facing poses. From left to right the columns are idle, walk A, walk B, wind-up, jab, cross, finisher, kick, hurt and KO. On row 4, the six hero jump columns from left to right are takeoff/landing crouch, rise, apex, fall, air punch and air kick.
 
 The HUD uses 16 columns of 8 × 10 cells indexed by ASCII code minus 32. Draw each 5 × 7 glyph at offset (1, 1). The supplied font covers uppercase A–Z, digits, space and `-+!./`. The default title scale fits ten characters. At y = 52 place a white 10 × 10 swatch at x = 0, a 12 × 10 kit at x = 16 and a 12 × 10 coin at x = 32.
 

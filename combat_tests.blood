@@ -56,3 +56,59 @@ test "enemy windup can be dodged and idle hero can lose" {
     for _ in 0..1500 { fight(mut w, Pad {}) }
     assert w.hero.hp == 0 && w.hero.pose == .Out
 }
+
+test "jumping clears ground swings and buffers from attack recovery" {
+    let w = duel()
+    begin(mut w.foes[0], .Swing)
+    w.foes[0].age = move_data(.Swing).wind
+    assert connects(w.foes[0], w.hero, 1)
+    w.hero.jump = TAKEOFF + HALF_FLIGHT
+    assert !connects(w.foes[0], w.hero, 1)
+
+    let b = World {}
+    begin(mut b.hero, .Jab)
+    b.hero.age = move_data(.Jab).end - 3
+    fight(mut b, Pad { jump: true })
+    assert b.hero.jump == 0
+    fight(mut b, Pad {})
+    assert b.hero.jump == 0
+    fight(mut b, Pad {})
+    assert b.hero.jump == 1 && b.hero.pose == .Jump
+    for _ in 0..JUMP_END { fight(mut b, Pad {}) }
+    assert b.hero.jump == 0 && b.hero.pose == .Idle
+}
+
+test "air attacks hit once per jump and cancel on landing" {
+    let w = duel()
+    fight(mut w, Pad { jump: true })
+    for _ in 0..4 { fight(mut w, Pad {}) }
+    fight(mut w, Pad { pressed: .Kick })
+    assert w.hero.pose == .Attack && w.hero.strike == .AirKick
+    for _ in 0..5 { fight(mut w, Pad {}) }
+    assert w.foes[0].hp == 36 - move_data(.AirKick).damage && w.foes[0].pose == .Hurt
+    assert w.stop == move_data(.AirKick).freeze
+
+    let b = World {}
+    fight(mut b, Pad { jump: true })
+    for _ in 0..2 { fight(mut b, Pad {}) }
+    fight(mut b, Pad { pressed: .Jab })
+    assert b.hero.strike == .AirPunch && b.hero.pose == .Attack
+    for _ in 0..16 { fight(mut b, Pad {}) }
+    fight(mut b, Pad { pressed: .Kick })
+    assert b.hero.strike == .AirPunch
+    while b.hero.jump > 0 && b.hero.jump < LANDING { fight(mut b, Pad {}) }
+    assert b.hero.jump == LANDING && b.hero.pose == .Jump && b.hero.strike == .None
+    for _ in 0..(JUMP_END - LANDING) { fight(mut b, Pad {}) }
+    assert b.hero.jump == 0 && b.hero.pose == .Idle
+}
+
+test "being hit while ascending reverses the jump at the same elevation" {
+    let w = duel()
+    begin(mut w.foes[0], .Swing)
+    w.foes[0].age = move_data(.Swing).wind - 1
+    w.hero.jump = TAKEOFF + 4
+    w.hero.pose = .Jump
+    let before = elevation(Actor { jump: TAKEOFF + 5 })
+    fight(mut w, Pad {})
+    assert w.hero.pose == .Hurt && w.hero.jump > TAKEOFF + HALF_FLIGHT && elevation(w.hero) == before
+}

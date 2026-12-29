@@ -9,6 +9,20 @@ pub fn begin(mut a: Actor, s: Strike) {
 
 priv fn recover(mut a: Actor, lo: i32, hi: i32) {
     a.age = std.num.min<i32>(a.age + 1, 600_000)
+    if a.jump > 0 {
+        a.jump += 1
+        if a.jump == LANDING && a.pose == .Attack {
+            a.pose = .Jump
+            a.strike = .None
+        }
+        if a.jump >= JUMP_END {
+            a.jump = 0
+            if a.pose == .Jump {
+                a.pose = .Idle
+                a.age = 0
+            }
+        }
+    }
     if a.cooldown > 0 { a.cooldown -= 1 }
     if a.push != 0 {
         a.x = std.num.clamp(a.x + a.push, lo, hi)
@@ -25,6 +39,23 @@ priv fn recover(mut a: Actor, lo: i32, hi: i32) {
 priv fn control(mut w: World, p: Pad) {
     if w.hero.hp == 0 || w.hero.stun > 0 { return }
     let busy = w.hero.pose == .Attack
+    if w.jump_buffer > 0 && !busy {
+        w.hero.jump = 1
+        w.hero.age = 0
+        w.jump_buffer = 0
+    }
+    if w.hero.jump > 0 {
+        if w.hero.jump >= LANDING { return }
+        walk(mut w, p)
+        if !busy && w.buffer > 0 {
+            let air: Strike = if w.queued == .Kick { .AirKick } else { .AirPunch }
+            if w.hero.jump + move_data(air).wind < LANDING {
+                begin(mut w.hero, air)
+                w.buffer = 0
+            }
+        }
+        return
+    }
     let m = move_data(w.hero.strike)
     let cancel = busy && m.next != .None && w.hero.age >= m.wind + m.active + 2
     if w.buffer > 0 && (!busy || cancel) {
@@ -58,6 +89,7 @@ priv fn pursue(mut a: Actor, hero: Actor, slot: u64, lo: i32, hi: i32) {
 
 pub fn connects(a: Actor, target: Actor, bit: u64) -> bool {
     if a.pose != .Attack || target.hp <= 0 || (a.victims & bit) != 0 { return false }
+    if elevation(target) - elevation(a) >= CLEARANCE { return false }
     let m = move_data(a.strike)
     let x = (target.x - a.x) * a.face
     a.age >= m.wind && a.age < m.wind + m.active &&
@@ -65,6 +97,10 @@ pub fn connects(a: Actor, target: Actor, bit: u64) -> bool {
 }
 
 priv fn damage(mut target: Actor, m: Move, face: i32) {
+    // A hit on the way up sends the fighter down from the same height.
+    if target.jump > 0 && target.jump < TAKEOFF + HALF_FLIGHT {
+        target.jump = LANDING - std.num.max<i32>(0, target.jump - TAKEOFF)
+    }
     target.hp = std.num.max<i32>(0, target.hp - m.damage)
     target.pose = if target.hp == 0 { .Out } else { .Hurt }
     target.age = 0
@@ -88,6 +124,7 @@ priv fn lunge(mut a: Actor, lo: i32, hi: i32) {
 
 /// Resolve player contacts first. A confirmed hit can interrupt an enemy wind-up.
 pub fn fight(mut w: World, p: Pad) {
+    if p.jump && w.hero.jump == 0 { w.jump_buffer = 6 }
     if p.pressed != .None {
         w.buffer = 12
         w.queued = p.pressed
@@ -107,6 +144,7 @@ pub fn fight(mut w: World, p: Pad) {
     recover(mut w.hero, lo, hi)
     control(mut w, p)
     if w.buffer > 0 { w.buffer -= 1 }
+    if w.jump_buffer > 0 { w.jump_buffer -= 1 }
     lunge(mut w.hero, lo, hi)
     follow(mut w)
     for i in 0..CAPACITY {
@@ -128,7 +166,7 @@ pub fn fight(mut w: World, p: Pad) {
             w.foes[i].victims = 1
             damage(mut w.hero, m, w.foes[i].face)
             w.chain = 0
-            impact(mut w, w.hero.x, w.hero.y, m.freeze)
+            impact(mut w, w.hero.x, w.hero.y - elevation(w.hero), m.freeze)
         }
     }
 }
