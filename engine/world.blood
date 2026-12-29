@@ -81,6 +81,8 @@ pub struct World {
     banner: i32 = 0
     pickups: [Pickup; 2] = [Pickup {}; 2]
     hero: Actor = Actor { x: 85, hp: 100, max_hp: 100 }
+    hero_index: u64 = 0
+    pick_origin: Mode = .Title
     foes: [Actor; 4] = [Actor {}; 4]
     camera: i32 = 0
     gate: i32 = 480

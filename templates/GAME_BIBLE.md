@@ -58,6 +58,8 @@
 
 ## 4. Hero & Enemy Roster
 
+For [optional playable allies](../docs/CONTENT.md#playable-heroes), list each name, first available stage index, two-row sheet and portrait. Decide whether to offer a switch on every stage or only when someone joins. All playable heroes share skin `0` in combat.
+
 | Role | Skin | Name / Visual silhouette | HP / Speed | Signature move |
 | --- | --- | --- | --- | --- |
 | Hero | `0` | | | Jab/Cross/Finish, Kick, Air, Special |

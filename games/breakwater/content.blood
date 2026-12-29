@@ -157,7 +157,7 @@ pub fn game() -> beat.engine.Game {
             opening_line_2: "FIGHT THROUGH PIER 07 TO FREIGHT YARD.",
             ending: "THE HARBOR IS YOURS",
             defeat: "THE CREW HOLDS THE PIER",
-            hero_label: "PLAYER 1",
+            hero_label: "REEF",
             pause_header: "PAUSED",
             victory_header: "HARBOR CLEAR",
             defeat_header: "KNOCKED OUT",
@@ -179,6 +179,10 @@ pub fn game() -> beat.engine.Game {
             menus: "games/breakwater/assets/menus.png",
             story: "games/breakwater/assets/story.png"
         },
+        allies: [
+            beat.engine.Hero { name: "PIPER", sheet: "games/breakwater/assets/piper.png", extra_frames: true },
+            beat.engine.Hero { name: "RIVET", sheet: "games/breakwater/assets/rivet.png", extra_frames: true, unlock_stage: 1 }
+        ],
         stages: 2,
         move_data,
         fighter,

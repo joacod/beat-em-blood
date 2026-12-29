@@ -15,6 +15,7 @@ pub struct Screen {
     roads: [Texture; 8] = [empty_tex(480, 270); 8]
     stage_count: u64 = 1
     cast: Texture
+    allies: [Texture; 3] = [empty_tex(0, 0); 3]
     hud: Texture
     menus: Option<Texture> = .None
     story: Option<Texture> = .None
@@ -24,7 +25,7 @@ pub struct Screen {
 }
 
 @derive(Copy, Show)
-pub enum AssetError { Dimensions, Upload }
+pub enum AssetError { Dimensions, Upload, Roster }
 
 priv fn upload(mut win: ui.Window, path: str, w: i32, h: i32, legacy_h: i32 = 0, legacy_h2: i32 = 0) -> Texture
     needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio }
@@ -47,6 +48,7 @@ pub fn screen(g: Game, move win: ui.Window) -> Screen
     needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio }
     fails { image.Error, std.sys.IoError, AssetError } {
     errdefer win.close()
+    if !g.valid_roster() { fail AssetError.Roster }
     win.core.fb.images.reserve(768)
     let count = std.num.min<u64>(g.stages.to_u64(), MAX_STAGES)
     let skies: [Texture; 8] = [empty_tex(720, 270); 8]
@@ -57,6 +59,10 @@ pub fn screen(g: Game, move win: ui.Window) -> Screen
         roads[i] = upload(mut win, st.road, 480, 270)?
     }
     let cast = upload(mut win, g.assets.cast, 800, 432, 288, 216)?
+    let allies = [empty_tex(0, 0); 3]
+    for i in 0..g.allies.len() {
+        allies[i] = upload(mut win, g.allies[i].sheet, 800, 144)?
+    }
     let hud = upload(mut win, g.assets.ui_sheet, 128, 64)?
     let menus: Option<Texture> = if g.assets.menus.len() > 0 && std.sys.Fs.exists(g.assets.menus)? {
         .Some(upload(mut win, g.assets.menus, 480, 1080)?)
@@ -67,10 +73,13 @@ pub fn screen(g: Game, move win: ui.Window) -> Screen
     let portraits: Option<Texture> = if g.assets.portraits.len() > 0 && std.sys.Fs.exists(g.assets.portraits)? {
         .Some(upload(mut win, g.assets.portraits, 288, 48)?)
     } else { .None }
-    Screen { win: move win, skies, roads, stage_count: count, cast, hud, menus, story, portraits }
+    Screen { win: move win, skies, roads, stage_count: count, cast, allies, hud, menus, story, portraits }
 }
 
 pub fn Screen.close(mut s: Screen) needs { ui.WindowHost } {
+    for t in s.allies {
+        if t.h > 0 { s.win.release_image(t.id) }
+    }
     if s.portraits is .Some(t) { s.win.release_image(t.id) }
     if s.story is .Some(t) { s.win.release_image(t.id) }
     if s.menus is .Some(t) { s.win.release_image(t.id) }
@@ -170,6 +179,7 @@ pub fn frame(g: Game, a: Actor, jump_art: bool = true, idle_art: IdleArt = .Stan
 }
 
 pub fn sheet_row(skin: i32, cell: i32, cast_h: i32) -> i32 {
+    if cast_h == 144 { return cell / 10 }
     if cell >= 10 { return 3 }
     if skin >= 3 { return if cast_h >= 432 { skin + 1 } else { 2 } }
     skin
@@ -197,7 +207,7 @@ pub fn actor_tint(g: Game, a: Actor, ticks: u64) -> u32 {
 }
 
 priv fn Screen.actor(mut s: Screen, g: Game, a: Actor, camera: i32, show_bar: bool = true,
-    ticks: u64 = 0, idle_art: IdleArt = .Standard) {
+    ticks: u64 = 0, idle_art: IdleArt = .Standard, hero_index: u64 = 0) {
     if a.hp == 0 && (a.pose != .Out || a.age >= 32) { return }
     let x = a.x - camera
     let y = a.y
@@ -206,15 +216,17 @@ priv fn Screen.actor(mut s: Screen, g: Game, a: Actor, camera: i32, show_bar: bo
     let radius = 19 - lift * 7 / g.rules.jump_height
     s.fill(x - radius, y - 3, radius * 2, 6, g.palette.navy, 0.55)
     let flip = a.face < 0
-    let jump_ok = s.cast.h >= 288 && a.skin == 0
-    let chosen_idle: IdleArt = if g.assets.extra_hero_frames && jump_ok { idle_art } else { .Standard }
+    let tex = if hero_index == 0 { s.cast } else { s.allies[hero_index - 1] }
+    let extra = if hero_index == 0 { g.assets.extra_hero_frames } else { g.allies[hero_index - 1].extra_frames }
+    let jump_ok = a.skin == 0 && (hero_index > 0 || tex.h >= 288)
+    let chosen_idle: IdleArt = if extra && jump_ok { idle_art } else { .Standard }
     let cell = frame(g, a, jump_ok, chosen_idle)
     let sx = cell % 10 * 80 + (if flip { 80 } else { 0 })
-    let row = sheet_row(a.skin, cell, s.cast.h)
+    let row = sheet_row(a.skin, cell, tex.h)
     let bob: i32 = if a.pose == .Idle && a.age % 52 < 26 { 1 } else { 0 }
     let alpha = actor_alpha(a)
     let tint = actor_tint(g, a, ticks)
-    s.blit(s.cast, x - (if flip { 44 } else { 36 }), y - 67 - lift + bob, 80, 72,
+    s.blit(tex, x - (if flip { 44 } else { 36 }), y - 67 - lift + bob, 80, 72,
         sx, row * 72, 80 * a.face, 72, tint, alpha)
     if a.skin != 0 && a.hp > 0 && show_bar {
         if !a.boss {
@@ -277,7 +289,7 @@ priv fn Screen.crowd(mut s: Screen, g: Game, w: World, camera: i32) {
     let hero_idle: IdleArt = if w.mode == .Won { .Victory } else { .Alt }
     for i in order {
         if i == 0 {
-            s.actor(g, w.hero, camera, true, w.ticks, hero_idle)
+            s.actor(g, w.hero, camera, true, w.ticks, hero_idle, w.hero_index)
         } else {
             s.actor(g, w.foes[i - 1], camera, true, w.ticks, .Standard)
         }
@@ -303,7 +315,8 @@ priv fn Screen.boss_bar(mut s: Screen, g: Game, w: World, enc: Encounter) {
 
 pub fn Screen.draw(mut s: Screen, g: Game, w: World) {
     s.win.core.fb.images.clear()
-    let st_idx = std.num.clamp<i32>(w.stage, 0, s.stage_count.to_i32() - 1)
+    let scene_stage = if w.mode == .HeroSelect { w.selected_stage } else { w.stage }
+    let st_idx = std.num.clamp<i32>(scene_stage, 0, s.stage_count.to_i32() - 1)
     let st = g.stage_info(st_idx)
     let sky = s.skies[st_idx.to_u64()]
     let road = s.roads[st_idx.to_u64()]
@@ -314,6 +327,10 @@ pub fn Screen.draw(mut s: Screen, g: Game, w: World) {
     let offset = (cam + WIDTH) % WIDTH
     s.blit(road, -offset, 0, WIDTH, HEIGHT, 0, 0, WIDTH, HEIGHT)
     if offset > 0 { s.blit(road, WIDTH - offset, 0, WIDTH, HEIGHT, 0, 0, WIDTH, HEIGHT) }
+    if w.mode == .HeroSelect {
+        s.hero_select(g, w, st)
+        return
+    }
     if w.mode == .Title {
         let has_art = s.menu_art(0)
         if !has_art {
@@ -386,7 +403,7 @@ priv fn Screen.play_layer(mut s: Screen, g: Game, w: World, cam: i32) {
     s.vfx_air(g, w, cam)
     let hero_cap = std.num.max<i32>(1, w.hero.max_hp)
     s.fill(10, 10, 132, 29, g.palette.navy)
-    s.label(16, 15, g.copy.hero_label, 1, g.palette.cream)
+    s.label(16, 15, g.hero_name(w.hero_index), 1, g.palette.cream)
     s.fill(16, 26, 120, 7, g.palette.bar_bg)
     s.fill(16, 26, 120 * w.hero.hp / hero_cap, 7, g.palette.aqua)
     s.label(74, 15, "PTS ${w.score}", 1, g.palette.gold)
@@ -429,6 +446,52 @@ priv fn Screen.controls_overlay(mut s: Screen, g: Game) {
     s.label(106, 156, "SPACE     JUMP / AIR STRIKE", 1, g.palette.white)
     s.label(106, 170, "ENTER/ESC PAUSE OR SKIP", 1, g.palette.aqua)
     s.center(194, "ENTER OR ESC TO CLOSE", 1, g.palette.gold)
+}
+
+priv fn Screen.hero_select(mut s: Screen, g: Game, w: World, st: Stage) {
+    let p = g.palette
+    s.fill(0, 0, WIDTH, HEIGHT, p.navy, 0.69)
+    s.center(24, st.name, 1, p.aqua)
+    s.center(46, "CHOOSE YOUR FIGHTER", 3, p.navy)
+    s.center(43, "CHOOSE YOUR FIGHTER", 3, p.cream)
+    let n = g.allies.len().to_i32() + 1
+    let pitch = if n == 4 { 106 } else { 120 }
+    let first = (WIDTH - pitch * (n - 1)) / 2
+    for i in 0i32..n {
+        let x = first + i * pitch
+        let selected = i == w.menu_cursor
+        let y: i32 = if selected { 80 } else { 88 }
+        let idx = i.to_u64()
+        let open = g.hero_available(idx, w.selected_stage)
+        let accent = if selected { p.gold } else if open { p.aqua } else { p.bar_bg }
+        s.fill(x - 48, y, 96, 124, accent)
+        s.fill(x - 46, y + 3, 92, 118, p.navy)
+        if open {
+            s.fill(x - 44, y + 5, 88, 93, accent, if selected { 0.22 } else { 0.09 })
+            s.fill(x - 44, y + 98, 88, 1, accent)
+            s.actor(g, Actor { x: x - 3, y: y + 88, hp: 1 }, 0, false, 0, .Ready, idx)
+            let name = g.hero_name(idx)
+            s.label(x - name.len().to_i32() * 3, y + 107, name, 1, accent)
+            if idx > 0 && w.selected_stage > 0 && g.allies[idx - 1].unlock_stage == w.selected_stage {
+                s.fill(x - 16, y + 6, 32, 13, p.aqua)
+                s.label(x - 9, y + 9, "NEW", 1, p.navy)
+            }
+        } else {
+            s.label(x - 10, y + 38, "?", 4, p.cream)
+            let stage = g.allies[idx - 1].unlock_stage + 1
+            s.label(x - 21, y + 107, "STAGE $stage", 1, p.cream)
+        }
+        if selected {
+            s.chevron(x - 41, y + 107, true, accent)
+            s.chevron(x + 36, y + 107, false, accent)
+        }
+    }
+    s.fill(0, 235, WIDTH, 24, p.navy)
+    if w.pick_origin == .StageClear {
+        s.center(243, "LEFT/RIGHT SELECT   ENTER/Z CONFIRM   ESC KEEP CURRENT", 1, p.cream)
+    } else {
+        s.center(243, "LEFT/RIGHT SELECT   ENTER/Z CONFIRM   ESC BACK", 1, p.cream)
+    }
 }
 
 priv fn Screen.title_menu(mut s: Screen, g: Game, w: World, has_art: bool) {
@@ -537,7 +600,12 @@ priv fn Screen.dialog_screen(mut s: Screen, g: Game, w: World, st: Stage, st_idx
     let idx = std.num.clamp<i32>(w.dialog_index, 0, count - 1)
     let beat = sc.beats[idx.to_u64()]
     let accent = if is_preboss { g.palette.red } else { g.palette.aqua }
-    s.draw_dialog_box(g, beat.speaker, beat.portrait, beat.line1, beat.line2, idx, count, accent)
+    if beat.hero {
+        let portrait = if w.hero_index == 0 { beat.portrait } else { g.allies[w.hero_index - 1].portrait }
+        s.draw_dialog_box(g, g.hero_name(w.hero_index), portrait, beat.line1, beat.line2, idx, count, accent)
+    } else {
+        s.draw_dialog_box(g, beat.speaker, beat.portrait, beat.line1, beat.line2, idx, count, accent)
+    }
 }
 
 priv fn Screen.draw_dialog_box(mut s: Screen, g: Game, speaker: str, portrait: i32,

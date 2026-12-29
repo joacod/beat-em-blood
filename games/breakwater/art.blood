@@ -68,9 +68,14 @@ priv fn jump_arm(frame: i32, front: bool) -> [i32; 4] {
     }
 }
 
-priv fn sprite(mut s: image.Image, skin_row: i32, frame: i32) {
-    let jump = frame >= 10
-    let sheet_r = if jump { 3 } else if skin_row >= 3 { skin_row + 1 } else { skin_row }
+@derive(Copy, Eq)
+priv enum Ally { None, Piper, Rivet }
+
+priv fn sprite(mut s: image.Image, skin_row: i32, frame: i32, ally: Ally = .None) {
+    let piper = ally == .Piper
+    let rivet = ally == .Rivet
+    let jump = frame >= 10 && frame <= 16
+    let sheet_r = if ally != .None { frame / 10 } else if jump { 3 } else if skin_row >= 3 { skin_row + 1 } else { skin_row }
     let x = frame % 10 * 80 + 36
     let y = sheet_r * 72 + 67
     let coat: u32 = match skin_row {
@@ -89,9 +94,19 @@ priv fn sprite(mut s: image.Image, skin_row: i32, frame: i32) {
     }
     let skin: u32 = if skin_row == 2 || skin_row == 4 { 0xcf7959 } else { 0xffad76 }
     let pants: u32 = if skin_row == 4 { 0x26213b } else { 0x353051 }
+    if piper {
+        coat = 0xff60ac
+        dark = 0x863599
+        pants = 0x5138a4
+    } else if rivet {
+        coat = 0xff912d
+        dark = 0xad4937
+        skin = 0xb56645
+        pants = 0x1c5366
+    }
     if frame == 16 {
         // Spinning double-sided cyclone aura kept safely inside cell padding.
-        box(mut s, x - 31, y - 34, 64, 4, 0x05d6c1)
+        box(mut s, x - 31, y - 34, 64, 4, if ally == .None { 0x05d6c1 } else { coat })
         box(mut s, x - 28, y - 28, 58, 3, LIGHT)
     }
     if frame == 9 {
@@ -108,6 +123,12 @@ priv fn sprite(mut s: image.Image, skin_row: i32, frame: i32) {
         if frame == 10 { dip = 9 }
     }
     let stride: i32 = if frame == 1 { 14 } else if frame == 2 { 4 } else { 10 }
+    if !jump && frame != 8 {
+        if rivet { stride += 3; dip += 2 }
+        if piper { lean += 2; stride -= 2 }
+        if frame == 17 { dip += 2 }
+        if frame == 19 { stride += 3 }
+    }
     let hip = y - 21 + dip
     let chest = y - 38 + dip
     let cx = x + lean
@@ -117,6 +138,8 @@ priv fn sprite(mut s: image.Image, skin_row: i32, frame: i32) {
         let fy = if kick { y - 34 } else { y - 5 }
         let knee = if kick { x + 17 } else { (x + fx) / 2 + 3 }
         let ky = if kick { y - 29 } else { y - 14 }
+        if kick && piper { fy -= 10; ky -= 5 }
+        if kick && rivet { fy += 9 }
         if jump {
             let leg = jump_leg(frame, i == 1)
             knee = x + leg[0]
@@ -131,6 +154,8 @@ priv fn sprite(mut s: image.Image, skin_row: i32, frame: i32) {
         box(mut s, fx - 3, fy - 3, 6, 3, coat)
     }
     let wide: i32 = if skin_row == 4 { 6 } else if skin_row == 2 { 4 } else if skin_row == 3 { -2 } else { 0 }
+    if rivet { wide = 7 }
+    if piper { wide = -2 }
     line(mut s, x, hip - 3, lean, -13, 20 + wide, INK)
     line(mut s, x, hip - 4, lean, -12, 16 + wide, dark)
     box(mut s, cx - 8 - wide / 2, chest - 6, 16 + wide, 11, coat)
@@ -143,7 +168,25 @@ priv fn sprite(mut s: image.Image, skin_row: i32, frame: i32) {
     box(mut s, hx - 9, chest - 17, 7, 8, INK)
     box(mut s, hx + 2, chest - 12, 5, 2, INK)
     box(mut s, hx + 4, chest - 12, 2, 1, LIGHT)
-    if skin_row == 0 {
+    if piper {
+        // A high ponytail follows the jump and snaps back on a strike.
+        let sweep: i32 = if frame == 13 || frame == 8 { -4 } else if jump || frame == 17 { 4 } else { 10 }
+        line(mut s, hx - 6, chest - 17, -8, -2, 8, INK)
+        line(mut s, hx - 14, chest - 19, -7, sweep, 7, INK)
+        line(mut s, hx - 14, chest - 19, -7, sweep, 4, 0xa35afe)
+        box(mut s, hx - 11, chest - 21, 3, 7, LIGHT)
+        box(mut s, hx - 6, chest - 18, 13, 3, 0xa35afe)
+        box(mut s, hx - 5, chest - 8, 2, 3, LIGHT)
+    } else if rivet {
+        // Dockyard hard hat, beard and reflective work vest.
+        box(mut s, hx - 9, chest - 21, 17, 7, INK)
+        box(mut s, hx - 7, chest - 20, 14, 5, 0xffc32d)
+        box(mut s, hx - 9, chest - 16, 21, 2, 0xffc32d)
+        box(mut s, hx, chest - 20, 3, 4, LIGHT)
+        box(mut s, hx - 3, chest - 8, 10, 5, INK)
+        box(mut s, cx - 9, chest - 5, 3, 12, LIGHT)
+        box(mut s, cx + 7, chest - 5, 3, 12, LIGHT)
+    } else if skin_row == 0 {
         box(mut s, hx - 8, chest - 15, 15, 2, 0xffc446)
         let tail = match frame { 11 => 11, 12 => 1, 13 => -7, 14 | 15 => -3, 16 => 0, _ => 4 + dip }
         line(mut s, hx - 8, chest - 14, if jump { -15 } else { -9 }, tail, 2, 0xffab32)
@@ -173,6 +216,18 @@ priv fn sprite(mut s: image.Image, skin_row: i32, frame: i32) {
         let hy = if jab && frame == 6 { chest - 17 } else if jab { chest - 2 } else if frame == 8 { chest + 13 } else { chest - 3 + i * 4 }
         let ex = if jab { (hand + sx) / 2 } else { sx + 3 }
         let ey = if jab { (hy + chest) / 2 } else { chest + 8 }
+        if ally != .None && !jab && frame != 8 {
+            if piper {
+                hand += if i == 0 { 3 } else { 6 }
+                hy -= if i == 0 { 5 } else { 1 }
+                ey -= 3
+            }
+            if rivet { hand -= 2; hy += 5; ex -= 3 }
+            if frame == 18 && i == 0 { hand = cx + 12; hy = chest - 21 }
+            if frame == 19 && i == 0 { hand += 5; hy -= 4 }
+        }
+        if jab && piper { hy = if frame == 6 { chest - 16 } else { chest - 8 }; ey = chest - 4 }
+        if jab && rivet { hy = if frame == 6 { chest - 10 } else { chest + 1 }; ey = chest - 6 }
         if jump {
             let arm = jump_arm(frame, i == 0)
             ex = cx + arm[0]
@@ -183,8 +238,18 @@ priv fn sprite(mut s: image.Image, skin_row: i32, frame: i32) {
         limb(mut s, sx, chest, ex - sx, ey - chest, dark)
         limb(mut s, ex, ey, hand - ex, hy - ey, if jab { LIGHT } else { coat })
         box(mut s, hand - 4, hy - 5, 10, 10, INK)
-        box(mut s, hand - 3, hy - 4, 8, 7, skin)
+        box(mut s, hand - 3, hy - 4, 8, 7, if rivet { 0xffc32d } else { skin })
         box(mut s, hand - 2, hy - 4, 6, 2, LIGHT)
+    }
+}
+
+/// Generate only the optional heroes, leaving the original six sheets alone.
+priv fn allies() needs { std.sys.Fs } fails { std.sys.IoError, image.Error } {
+    for ally in [Ally.Piper, Ally.Rivet] {
+        let s = sheet(800, 144)
+        for c in 0i32..20i32 { sprite(mut s, 0, c, ally) }
+        let file = if ally == .Piper { "piper" } else { "rivet" }
+        std.sys.Fs.write("games/breakwater/assets/$file.png", image.png_encode(s)?)?
     }
 }
 
@@ -409,7 +474,11 @@ priv fn lettering() -> image.Image {
     move s
 }
 
-pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, image.Error } {
+pub fn main() needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, image.Error } {
+    if std.os.args().contains("--allies") {
+        allies()?
+        return
+    }
     std.sys.Fs.write("games/breakwater/assets/fighters.png", image.png_encode(cast_sheet())?)?
     std.sys.Fs.write("games/breakwater/assets/harbor.png", image.png_encode(sky())?)?
     std.sys.Fs.write("games/breakwater/assets/pier.png", image.png_encode(pier())?)?

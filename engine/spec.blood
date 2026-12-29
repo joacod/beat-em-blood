@@ -126,6 +126,7 @@ pub enum DialogTrigger {
 }
 
 pub struct DialogBeat {
+    hero: bool = false
     speaker: str = ""
     portrait: i32 = -1
     line1: str = ""
@@ -151,6 +152,15 @@ pub struct AssetPaths {
     extra_hero_frames: bool = false
 }
 
+/// Additional playable art. All heroes use fighter 0 and the same move table.
+pub struct Hero {
+    name: str
+    sheet: str
+    unlock_stage: i32 = 0
+    extra_frames: bool = false
+    portrait: i32 = -1
+}
+
 pub struct Game {
     id: str
     title: str
@@ -158,6 +168,8 @@ pub struct Game {
     palette: Palette
     rules: Rules
     assets: AssetPaths
+    allies: Vec<Hero> = []
+    reselect_each_stage: bool = false
     stages: i32
     move_data: fn(Strike) -> Move
     fighter: fn(i32) -> Fighter
@@ -167,6 +179,32 @@ pub struct Game {
     moves: [Move; 11] = [Move { wind: 0, active: 0, end: 0, reach: 0, damage: 0, stun: 0, force: 0 }; 11]
     fighters: [Fighter; 5] = [Fighter { hp: 0, speed: 0, attack: .None, rest: 0 }; 5]
     baked: bool = false
+}
+
+pub fn Game.hero_name(g: Game, index: u64) -> view str {
+    if index == 0 { return g.copy.hero_label }
+    g.allies[index - 1].name
+}
+
+pub fn Game.hero_available(g: Game, index: u64, stage: i32) -> bool {
+    index == 0 || (index <= g.allies.len() && g.allies[index - 1].unlock_stage <= stage)
+}
+
+pub fn Game.valid_roster(g: Game) -> bool {
+    if g.allies.is_empty() { return true }
+    if g.allies.len() > 3 { return false }
+    for i in 0..=g.allies.len() {
+        let name = g.hero_name(i)
+        if name.is_empty() || name.len() > 9 { return false }
+        for ch in name.chars() {
+            if ch < 32 || ch > 95 { return false }
+        }
+    }
+    for ally in g.allies {
+        if ally.unlock_stage < 0 || ally.unlock_stage >= g.stages || ally.sheet.is_empty() { return false }
+        if ally.portrait < -1 || ally.portrait >= 6 { return false }
+    }
+    true
 }
 
 @inline

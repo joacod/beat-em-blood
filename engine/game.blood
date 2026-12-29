@@ -1,7 +1,7 @@
 namespace beat.engine
 
 @derive(Copy, Eq)
-pub enum Mode { Title, Story, Dialog, Play, Pause, StageClear, Won, Lost }
+pub enum Mode { Title, HeroSelect, Story, Dialog, Play, Pause, StageClear, Won, Lost }
 
 @derive(Copy, Eq)
 pub enum MenuAction { Up, Down, Left, Right, Confirm, Cancel }
@@ -133,6 +133,45 @@ priv fn restart_stage(g: Game, mut w: World) {
     w.mode = .Play
 }
 
+/// Delay spawning/healing until the choice is committed. Stage-clear dialog
+/// and the fallback card both enter through the same stage boundary.
+priv fn commit_hero(g: Game, mut w: World, index: u64) {
+    if w.pick_origin == .StageClear {
+        w.hero_index = index
+        advance_stage(g, mut w)
+        return
+    }
+    let stage = w.selected_stage
+    let opening = w.pick_origin == .Title && stage == 0
+    w = fresh(g)
+    w.hero_index = index
+    if opening {
+        enter_opening(g, mut w)
+    } else {
+        if stage > 0 { spawn_wave(g, mut w, stage, 0) }
+        w.mode = .Play
+    }
+}
+
+priv fn choose_hero(g: Game, mut w: World) {
+    let origin: Mode = if w.mode == .Dialog { .StageClear } else { w.mode }
+    let stage = if origin == .StageClear { w.stage + 1 }
+        else if origin == .Title && w.menu_sub == .StageSelect { std.num.clamp<i32>(w.selected_stage, 0, g.stages - 1) }
+        else { 0 }
+    w.pick_origin = origin
+    w.selected_stage = stage
+    let current = if g.hero_available(w.hero_index, stage) { w.hero_index } else { 0 }
+    let only_new = origin == .StageClear && !g.reselect_each_stage
+    for ally in g.allies {
+        if ally.unlock_stage <= stage && (!only_new || ally.unlock_stage == stage) {
+            w.mode = .HeroSelect
+            w.menu_cursor = current.to_i32()
+            return
+        }
+    }
+    commit_hero(g, mut w, current)
+}
+
 priv fn finish_dialog(g: Game, mut w: World) {
     w.dialog_index = 0
     match w.dialog_trigger {
@@ -140,7 +179,7 @@ priv fn finish_dialog(g: Game, mut w: World) {
             w.mode = .Play
         }
         .StageClear { .. } => {
-            advance_stage(g, mut w)
+            choose_hero(g, mut w)
         }
         .Ending => {
             w.mode = .Won
@@ -152,6 +191,32 @@ priv fn finish_dialog(g: Game, mut w: World) {
 
 pub fn menu_input(g: Game, mut w: World, mut pad: Pad, action: MenuAction) {
     match w.mode {
+        .HeroSelect => {
+            match action {
+                .Left | .Right => {
+                    let n = 1 + g.allies.len().to_i32()
+                    let delta = if action == .Right { 1 } else { n - 1 }
+                    loop {
+                        w.menu_cursor = (w.menu_cursor + delta) % n
+                        if g.hero_available(w.menu_cursor.to_u64(), w.selected_stage) { break }
+                    }
+                }
+                .Confirm => {
+                    let index = w.menu_cursor.to_u64()
+                    commit_hero(g, mut w, index)
+                }
+                .Cancel => {
+                    if w.pick_origin == .StageClear {
+                        let index = w.hero_index
+                        commit_hero(g, mut w, index)
+                    } else {
+                        w.mode = w.pick_origin
+                        w.menu_cursor = if w.menu_sub == .StageSelect { 1 } else { 0 }
+                    }
+                }
+                _ => {}
+            }
+        }
         .Play => {
             if action == .Confirm || action == .Cancel {
                 w.mode = .Pause
@@ -164,16 +229,7 @@ pub fn menu_input(g: Game, mut w: World, mut pad: Pad, action: MenuAction) {
                 match action {
                     .Left => { w.selected_stage = (w.selected_stage + g.stages - 1) % g.stages }
                     .Right => { w.selected_stage = (w.selected_stage + 1) % g.stages }
-                    .Confirm => {
-                        let chosen = std.num.clamp<i32>(w.selected_stage, 0, g.stages - 1)
-                        w = fresh(g)
-                        if chosen == 0 {
-                            enter_opening(g, mut w)
-                        } else {
-                            spawn_wave(g, mut w, chosen, 0)
-                            w.mode = .Play
-                        }
-                    }
+                    .Confirm => { choose_hero(g, mut w) }
                     .Cancel => { w.menu_sub = .None }
                     _ => {}
                 }
@@ -187,8 +243,7 @@ pub fn menu_input(g: Game, mut w: World, mut pad: Pad, action: MenuAction) {
                     .Confirm => {
                         let has_select = g.stages > 1
                         if w.menu_cursor == 0 {
-                            w = fresh(g)
-                            enter_opening(g, mut w)
+                            choose_hero(g, mut w)
                         } else if has_select && w.menu_cursor == 1 {
                             w.menu_sub = .StageSelect
                             w.selected_stage = std.num.clamp<i32>(w.selected_stage, 0, g.stages - 1)
@@ -235,7 +290,7 @@ pub fn menu_input(g: Game, mut w: World, mut pad: Pad, action: MenuAction) {
             if action == .Confirm || action == .Cancel { w.mode = .Play }
         }
         .StageClear => {
-            if action == .Confirm || action == .Cancel { advance_stage(g, mut w) }
+            if action == .Confirm || action == .Cancel { choose_hero(g, mut w) }
         }
         .Dialog => {
             if action == .Cancel {
@@ -254,8 +309,7 @@ pub fn menu_input(g: Game, mut w: World, mut pad: Pad, action: MenuAction) {
                 .Up | .Down => { w.menu_cursor = (w.menu_cursor + 1) % 2 }
                 .Confirm => {
                     if w.menu_cursor == 0 {
-                        w = fresh(g)
-                        w.mode = .Play
+                        choose_hero(g, mut w)
                     } else {
                         w = fresh(g)
                     }

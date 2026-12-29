@@ -37,7 +37,7 @@ test "reinforcement subwaves spawn inside a locked arena before unlocking" {
 priv fn complete_run(g: Game, mut w: World) {
     let p = Pad {}
     for tick in 0..16_000 {
-        if w.mode == .StageClear || w.mode == .Dialog {
+        if w.mode == .StageClear || w.mode == .Dialog || w.mode == .HeroSelect {
             toggle(g, mut w, mut p, true)
             continue
         }
@@ -277,4 +277,101 @@ test "portrait validation passes on clean 288x48 sheet and catches bad size or b
     assert portrait_padding_issues(make_test_portrait(288, 48, false)) == 0
     assert portrait_padding_issues(make_test_portrait(288, 48, true)) == 1
     assert portrait_padding_issues(make_test_portrait(128, 48, false)) == -1
+}
+
+test "one starter skips selection until the stage-clear dialog unlocks a hero" {
+    let g = fixture_dialog_game()
+    g.allies = [Hero { name: "NOVA", sheet: "nova.png", unlock_stage: 1 }]
+    let w = fresh(g)
+    let p = Pad {}
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .Dialog && w.dialog_trigger is .Opening
+    toggle(g, mut w, mut p, false)
+    assert w.mode == .Play && w.hero_index == 0
+    w.hero.hp = 23
+    w.score = 820
+    w.mode = .Dialog
+    w.dialog_trigger = .StageClear { stage: 0 }
+    toggle(g, mut w, mut p, false)
+    assert w.mode == .HeroSelect && w.selected_stage == 1 && w.stage == 0
+    assert w.hero.hp == 23 && w.menu_cursor == 0
+    menu_input(g, mut w, mut p, .Right)
+    step(g, mut w, mut p)
+    assert w.ticks == 0 && w.hero_index == 0
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .Play && w.stage == 1 && w.hero_index == 1
+    assert w.score == 820 && w.hero.hp == 23 + g.rules.stage_heal
+    assert w.hero.skin == 0 && w.hero.max_hp == g.fighter_info(0).hp
+    toggle(g, mut w, mut p, false)
+    menu_input(g, mut w, mut p, .Down)
+    toggle(g, mut w, mut p, true)
+    assert w.hero_index == 1 && w.hero.hp == w.hero.max_hp && w.stage == 1
+    w.mode = .Lost
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .Play && w.hero_index == 0 && w.stage == 0
+}
+
+test "four slots skip locked entries in both directions and back restores the source menu" {
+    let g = fixture_dialog_game()
+    g.allies = [
+        Hero { name: "A", sheet: "a.png", unlock_stage: 1 },
+        Hero { name: "B", sheet: "b.png" },
+        Hero { name: "C", sheet: "c.png" }
+    ]
+    assert g.valid_roster()
+    let w = fresh(g)
+    let p = Pad {}
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .HeroSelect && w.menu_cursor == 0
+    menu_input(g, mut w, mut p, .Right)
+    assert w.menu_cursor == 2
+    menu_input(g, mut w, mut p, .Left)
+    assert w.menu_cursor == 0
+    menu_input(g, mut w, mut p, .Left)
+    assert w.menu_cursor == 3
+    toggle(g, mut w, mut p, false)
+    assert w.mode == .Title && w.menu_cursor == 0 && w.hero_index == 0
+    menu_input(g, mut w, mut p, .Down)
+    toggle(g, mut w, mut p, true)
+    menu_input(g, mut w, mut p, .Right)
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .HeroSelect && w.selected_stage == 1
+    toggle(g, mut w, mut p, false)
+    assert w.menu_sub == .StageSelect && w.selected_stage == 1 && w.menu_cursor == 1
+    toggle(g, mut w, mut p, true)
+    menu_input(g, mut w, mut p, .Right)
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .Play && w.stage == 1 && w.hero_index == 1
+    w.mode = .Won
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .HeroSelect && w.menu_cursor == 0
+    toggle(g, mut w, mut p, false)
+    assert w.mode == .Won && w.hero_index == 1
+    g.allies.push(Hero { name: "D", sheet: "d.png" })
+    assert !g.valid_roster()
+}
+
+test "starting roster carries forward or offers optional reselection without double healing" {
+    let g = fixture_game()
+    g.allies = [Hero { name: "ALLY", sheet: "ally.png" }]
+    let w = fresh(g)
+    let p = Pad {}
+    toggle(g, mut w, mut p, true)
+    menu_input(g, mut w, mut p, .Right)
+    toggle(g, mut w, mut p, true)
+    assert w.hero_index == 1 && w.mode == .Story
+    w.mode = .StageClear
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .Play && w.stage == 1 && w.hero_index == 1
+    g.reselect_each_stage = true
+    w.stage = 0
+    w.mode = .StageClear
+    w.hero.hp = 10
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .HeroSelect && w.menu_cursor == 1
+    menu_input(g, mut w, mut p, .Right)
+    toggle(g, mut w, mut p, false)
+    assert w.mode == .Play && w.hero_index == 1 && w.hero.hp == 10 + g.rules.stage_heal
+    g.allies[0].unlock_stage = g.stages
+    assert !g.valid_roster()
 }

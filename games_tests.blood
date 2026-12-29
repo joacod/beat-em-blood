@@ -8,7 +8,7 @@ priv fn event(kind: u32, a: i32, b: i32, mods: u32 = 0) -> ui.engine.HostEvent {
 priv fn complete_game_run(g: beat.engine.Game, mut w: beat.engine.World) {
     let p = beat.engine.Pad {}
     for tick in 0..16_000 {
-        if w.mode == .StageClear || w.mode == .Dialog {
+        if w.mode == .StageClear || w.mode == .Dialog || w.mode == .HeroSelect {
             beat.engine.toggle(g, mut w, mut p, true)
             continue
         }
@@ -103,12 +103,18 @@ test "breakwater scenes build and full run wins without heap allocation" {
     let w = beat.engine.fresh(g)
     let p = beat.engine.Pad {}
     beat.engine.toggle(g, mut w, mut p, true)
+    assert w.mode == .HeroSelect
+    beat.engine.menu_input(g, mut w, mut p, .Left)
+    assert w.menu_cursor == 1
+    beat.engine.toggle(g, mut w, mut p, true)
     assert w.mode == .Story
     beat.engine.toggle(g, mut w, mut p, true)
     assert w.mode == .Play
     complete_game_run(g, mut w)
-    assert w.mode == .Won
+    assert w.mode == .Won && w.hero_index == 1 && w.hero.skin == 0
     assert w.stage == g.stages - 1 && w.wave == g.stage_info(g.stages - 1).waves - 1 && w.score > 0
+    beat.engine.toggle(g, mut w, mut p, true)
+    assert w.mode == .HeroSelect && w.menu_cursor == 1
     beat.engine.toggle(g, mut w, mut p, true)
     assert w.stage == 0 && w.wave == 0 && w.camera == 0 && w.score == 0
 }
@@ -118,6 +124,10 @@ test "raw printable presses, repeat suppression, key up, focus and restart" {
     let w = beat.engine.fresh(g)
     let p = beat.engine.Pad {}
     route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_ENTER, 0))
+    assert w.mode == .HeroSelect
+    route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_RIGHT, 0))
+    route(g, mut w, mut p, event(ui.engine.EV_TEXT, 0, 'z'))
+    assert w.hero_index == 1 && p.pressed == .None
     assert w.mode == .Story
     route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_ENTER, 0))
     assert w.mode == .Play
@@ -141,6 +151,8 @@ test "raw printable presses, repeat suppression, key up, focus and restart" {
     for _ in 0..2500 { beat.engine.step(g, mut w, mut p) }
     assert w.mode == .Lost
     beat.engine.toggle(g, mut w, mut p, true)
+    assert w.mode == .HeroSelect
+    beat.engine.toggle(g, mut w, mut p, true)
     assert w.hero.hp == 100 && w.mode == .Play && w.ticks == 0
 }
 
@@ -148,6 +160,7 @@ test "space jumps, x kicks, repeats are ignored, and pickups wait for landing" {
     let g = beat.games.breakwater.game()
     let w = beat.engine.fresh(g)
     let p = beat.engine.Pad {}
+    route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_ENTER, 0))
     route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_ENTER, 0))
     route(g, mut w, mut p, event(ui.engine.EV_KEY, ui.engine.HOST_KEY_ENTER, 0))
     for a in mut w.foes { a.hp = 0 }
@@ -263,4 +276,38 @@ test "nightline scenes, dialogs and full run win without heap allocation" {
     assert w.stage == 1 && w.wave == 2 && w.score > 0
     beat.engine.toggle(g, mut w, mut p, true)
     assert w.stage == 0 && w.wave == 0 && w.camera == 0 && w.score == 0
+}
+
+test "all Breakwater heroes share movement, attack windows and reach at the lane boundary" {
+    let g = beat.games.breakwater.game()
+    let kick = g.move_info(.Kick)
+    for index in 0i32..3i32 {
+        let w = beat.engine.fresh(g)
+        let p = beat.engine.Pad {}
+        beat.engine.menu_input(g, mut w, mut p, .Down)
+        beat.engine.toggle(g, mut w, mut p, true)
+        beat.engine.menu_input(g, mut w, mut p, .Right)
+        beat.engine.toggle(g, mut w, mut p, true)
+        for _ in 0..index { beat.engine.menu_input(g, mut w, mut p, .Right) }
+        beat.engine.toggle(g, mut w, mut p, true)
+        assert w.stage == 1 && w.mode == .Play && w.hero_index == index.to_u64()
+        assert w.hero.skin == 0 && w.hero.hp == g.fighter_info(0).hp
+        p.right = true
+        beat.engine.step(g, mut w, mut p)
+        assert w.hero.x == 85 + g.fighter_info(0).speed
+        p.pressed = .Kick
+        beat.engine.step(g, mut w, mut p)
+        let target = beat.engine.Actor { hp: 1, x: w.hero.x + kick.reach, y: w.hero.y + kick.depth }
+        for _ in 0..kick.wind {
+            assert !beat.engine.connects(g, w.hero, target, 1)
+            beat.engine.step(g, mut w, mut p)
+        }
+        target.x += kick.step
+        assert beat.engine.connects(g, w.hero, target, 1)
+        target.x += 1
+        assert !beat.engine.connects(g, w.hero, target, 1)
+        target.x -= 1
+        target.y += 1
+        assert !beat.engine.connects(g, w.hero, target, 1)
+    }
 }

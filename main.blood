@@ -104,6 +104,9 @@ priv fn play(g: beat.engine.Game, mut s: beat.engine.Screen, mut w: beat.engine.
                 if w.mode == .Title && !smoke_title {
                     let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ENTER, 0)
                     smoke_title = true
+                } else if w.mode == .HeroSelect {
+                    let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_RIGHT, 0)
+                    let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ENTER, 0)
                 } else if w.mode == .Story && !smoke_intro {
                     let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ENTER, 0)
                     smoke_intro = true
@@ -179,7 +182,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.En
     if args.contains("--playtest") { return beat.engine.run_playtest(g) }
     if args.contains("--contact-sheet") {
         let out = beat.engine.arg_value(args, "--out") ?? "contact_sheet.png"
-        return beat.engine.write_contact_sheet(g, out)?
+        return beat.engine.write_contact_sheet(g, out, beat.engine.arg_i32(args, "--hero", 0))?
     }
     provide { ui.WindowHost } {
         let capture = args.contains("--snapshot")
@@ -197,7 +200,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.En
             let st_idx = beat.engine.arg_i32(args, "--stage", 0)
             let wv_idx = beat.engine.arg_i32(args, "--wave", 0)
             let out = beat.engine.arg_value(args, "--out") ?? "preview.png"
-            let w = beat.engine.setup_scene(g, scene, st_idx, wv_idx)
+            let w = beat.engine.setup_scene(g, scene, st_idx, wv_idx, beat.engine.arg_i32(args, "--hero", 0))
             s.draw(g, w)
             return snapshot(mut s, out)?
         }

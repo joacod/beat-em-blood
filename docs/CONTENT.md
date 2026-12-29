@@ -13,6 +13,8 @@ Each game exports `pub fn game() -> beat.engine.Game` (defined in [engine/spec.b
 | `palette` | `Palette` | Hex accent colors: `cream`, `gold`, `aqua`, `red`, `navy`, `bar_bg`, `white`. |
 | `rules` | `Rules` | Timing, jump, aggro, armor, Special, pickup, and recovery tuning (defaults below). |
 | `assets` | `AssetPaths` | `cast`, `ui_sheet`, optional `menus`, `story`, `portraits` (empty string disables), and `extra_hero_frames: bool`. |
+| `allies` | `Vec<Hero>` | Up to three additional playable heroes. Defaults to `[]` for a solo story. |
+| `reselect_each_stage` | `bool` | Offer a choice at every stage with multiple heroes. Defaults to `false` for starts and new unlocks only. |
 | `stages` | `i32` | Stage count between `1` and `MAX_STAGES = 8`. |
 | `move_data` | `fn(Strike) -> Move` | Frame data and reach per strike. |
 | `fighter` | `fn(i32) -> Fighter` | HP, speed, attack strike, and rest ticks per skin (`0..4`). |
@@ -21,6 +23,25 @@ Each game exports `pub fn game() -> beat.engine.Game` (defined in [engine/spec.b
 | `dialog` | `fn(move DialogTrigger) -> DialogScene` | Optional portrait dialog beats; pass `beat.engine.no_dialog` to disable. |
 
 Keep visible text uppercase ASCII (`32..95`) to match `hud.png`, and keep lines `<= 40` characters so they fit comfortably on the `480 × 270` logical canvas.
+
+## Playable heroes
+
+The lead always uses `copy.hero_label` and the hero rows of `fighters.png`. Omit `allies` to follow Nightline's single-hero flow. For two to four playable characters, add one to three entries to `Game`. [Breakwater](../games/breakwater/content.blood) starts with Reef and Piper, then Rivet joins at the Freight Yard.
+
+```blood
+allies: [
+    beat.engine.Hero { name: "PIPER", sheet: "games/breakwater/assets/piper.png", extra_frames: true },
+    beat.engine.Hero { name: "RIVET", sheet: "games/breakwater/assets/rivet.png", extra_frames: true, unlock_stage: 1 }
+],
+```
+
+- `unlock_stage` is the first playable stage index, starting at `0`. Omit it for a starter. Give every ally a later index to begin with only the lead. Each ally remains available from that stage onward. Stage Select uses the destination stage. Play Again returns to the starting roster. There is no saved unlock state.
+- Selection appears before the opening and after a stage-clear card or dialog when the roster expands. The engine skips it if only the lead is available. Use Left/Right to cycle through available heroes and Enter/Z to confirm. Esc goes back, or keeps the current fighter between stages. Restart Stage keeps the chosen hero.
+- Keep names, including `hero_label`, to 1–9 uppercase HUD characters. Slot `0` is the lead and slots `1..3` follow list order. Every choice uses fighter `0` for HP, speed, moves, hit timing, reach, and depth. Switching preserves the score and applies the usual stage heal once.
+- Each ally needs an **800 × 144** PNG. Copy the layout of rows `0` and `3` of the main sheet into rows `0` and `1` respectively. Supply original art for every pose using the same foot anchor and transparent padding. Set `extra_frames: true` only when the last three cells contain alternate idle, victory, and ready poses.
+- For a speaking player, use `DialogBeat { hero: true, portrait: 0, line1: "LET'S GO!" }`. The selected name replaces the speaker. The lead uses the beat's portrait and each ally uses its own `Hero.portrait` index (`-1` by default for no portrait). Other beats keep their authored speakers.
+
+Preview with `./beat --snapshot --scene heroes --stage 1 --hero 2 --out select.png`, or use `--scene play` to check the HUD. A locked or unavailable snapshot choice falls back to the lead. Inspect the entire ally sheet with `./beat --contact-sheet --hero 2 --out rivet.png`. To regenerate only Breakwater's two ally sheets, run `blood --frozen run beat.art.main -- --allies`. Back up custom versions of `piper.png` and `rivet.png` first.
 
 ## Stages and encounters
 
