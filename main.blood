@@ -1,6 +1,20 @@
 namespace beat
 
-pub fn key(mut p: Pad, ev: ui.engine.HostEvent) {
+priv fn select_game(args: [str]) -> Option<beat.engine.Game> {
+    let i: u64 = 0
+    while i < args.len() {
+        if args[i] == "--game" {
+            if i + 1 >= args.len() { return .None }
+            let id = args[i + 1]
+            if id == "breakwater" { return .Some(beat.games.breakwater.game()) }
+            return .None
+        }
+        i += 1
+    }
+    .Some(beat.games.breakwater.game())
+}
+
+priv fn key(mut p: beat.engine.Pad, ev: ui.engine.HostEvent) {
     let down = ev.kind != ui.engine.EV_KEY_UP
     let text = ev.kind == ui.engine.EV_TEXT || ev.kind == ui.engine.EV_COMMIT
     if !text && ev.kind != ui.engine.EV_KEY && down { return }
@@ -16,7 +30,7 @@ pub fn key(mut p: Pad, ev: ui.engine.HostEvent) {
     if down && (ch == 'c' || ch == 'C') { p.pressed = .Special }
 }
 
-priv fn snapshot(mut s: Screen, out_path: str) -> u8 needs { ui.WindowHost, std.sys.Fs }
+priv fn snapshot(mut s: beat.engine.Screen, out_path: str) -> u8 needs { ui.WindowHost, std.sys.Fs }
     fails { image.Error, std.sys.IoError } {
     let _ = s.win.flush_offscreen(b"", .Paint, false)
     let size = s.win.pixel_size()
@@ -36,45 +50,51 @@ priv fn snapshot(mut s: Screen, out_path: str) -> u8 needs { ui.WindowHost, std.
     0
 }
 
-pub fn route(mut w: World, mut pad: Pad, ev: ui.engine.HostEvent) {
+priv fn route(g: beat.engine.Game, mut w: beat.engine.World, mut pad: beat.engine.Pad, ev: ui.engine.HostEvent) {
     if ev.kind == ui.engine.EV_BLUR {
-        if w.mode == .Play { toggle(mut w, mut pad, false) }
-        pad = Pad {}
+        if w.mode == .Play { beat.engine.toggle(g, mut w, mut pad, false) }
+        pad = beat.engine.Pad {}
     } else if ev.kind == ui.engine.EV_KEY && (ev.mods & ui.engine.MOD_REPEAT) == 0 &&
         (ev.a == ui.engine.HOST_KEY_ENTER || ev.a == ui.engine.HOST_KEY_ESCAPE) {
-        toggle(mut w, mut pad, ev.a == ui.engine.HOST_KEY_ENTER)
+        beat.engine.toggle(g, mut w, mut pad, ev.a == ui.engine.HOST_KEY_ENTER)
     } else if w.mode == .Play {
         key(mut pad, ev)
     }
 }
 
-priv fn play(mut s: Screen, mut w: World, smoke: bool) -> u8 needs { ui.WindowHost, std.sys.Clock, std.sys.Stdio } {
+priv fn play(g: beat.engine.Game, mut s: beat.engine.Screen, mut w: beat.engine.World, smoke: bool) -> u8 needs { ui.WindowHost, std.sys.Clock, std.sys.Stdio } {
     let events: [ui.engine.HostEvent; 128] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }; 128]
     let last = std.sys.Clock.now()
     let started = last
     let frames: u64 = 0
     let submitted: u64 = 0
     let jumped = false
-    let timer = Timer {}
-    let pad = Pad {}
+    let smoke_title = false
+    let smoke_story = false
+    let smoke_play: u64 = 0
+    let timer = beat.engine.Timer {}
+    let pad = beat.engine.Pad {}
     let dirty = true
     loop {
         if dirty {
-            s.draw(w)
+            s.draw(g, w)
             let _ = s.win.flush(b"", .Paint, w.mode == .Play)
             dirty = false
             if smoke {
-                if frames == 0 {
+                if w.mode == .Title && !smoke_title {
                     let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ENTER, 0)
-                }
-                if frames == 2 {
+                    smoke_title = true
+                } else if w.mode == .Story && !smoke_story {
                     let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ENTER, 0)
                     let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_RIGHT, 0)
+                    smoke_story = true
+                } else if w.mode == .Play {
+                    if smoke_play == 10 { let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_SPACE, 0) }
+                    if beat.engine.elevation(g, w.hero) > 0 { jumped = true }
+                    if smoke_play == 27 { let _ = s.win.post_event(ui.engine.EV_KEY_UP, 0, ui.engine.HOST_KEY_RIGHT, 0) }
+                    if smoke_play >= 27 && smoke_play % 10 == 7 { let _ = s.win.post_event(ui.engine.EV_TEXT, 0, 0, 'x') }
+                    smoke_play += 1
                 }
-                if frames == 12 { let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_SPACE, 0) }
-                if elevation(w.hero) > 0 { jumped = true }
-                if frames == 29 { let _ = s.win.post_event(ui.engine.EV_KEY_UP, 0, ui.engine.HOST_KEY_RIGHT, 0) }
-                if frames >= 29 && frames % 10 == 9 { let _ = s.win.post_event(ui.engine.EV_TEXT, 0, 0, 'x') }
                 frames += 1
             }
         }
@@ -92,9 +112,9 @@ priv fn play(mut s: Screen, mut w: World, smoke: bool) -> u8 needs { ui.WindowHo
                 dirty = true
             }
             let before = w.mode
-            route(mut w, mut pad, ev)
+            route(g, mut w, mut pad, ev)
             if w.mode != before {
-                timer = Timer {}
+                timer = beat.engine.Timer {}
                 last = std.sys.Clock.now()
                 dirty = true
             }
@@ -105,42 +125,51 @@ priv fn play(mut s: Screen, mut w: World, smoke: bool) -> u8 needs { ui.WindowHo
         last = now
         submitted += due
         for _ in 0..due {
-            step(mut w, mut pad)
+            beat.engine.step(g, mut w, mut pad)
             dirty = true
         }
     }
 }
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Env }
-    fails { image.Error, std.sys.IoError, AssetError } {
+    fails { image.Error, std.sys.IoError, beat.engine.AssetError } {
     let args = std.os.args()
-    if args.contains("--validate-assets") { return validate_assets() }
-    if args.contains("--playtest") { return run_playtest() }
+    if args.contains("--list-games") {
+        let bw = beat.games.breakwater.game()
+        std.sys.Stdio.write_out("${bw.id} - ${bw.title}\n")?
+        return 0
+    }
+    let .Some(g) = select_game(args) else {
+        std.sys.Stdio.eprintln("Unknown or missing --game value. Run with --list-games to see available games.")
+        return 1
+    }
+    if args.contains("--validate-assets") { return beat.engine.validate_assets(g) }
+    if args.contains("--playtest") { return beat.engine.run_playtest(g) }
     if args.contains("--contact-sheet") {
-        let out = arg_value(args, "--out") ?? "contact_sheet.png"
-        return write_contact_sheet(out)?
+        let out = beat.engine.arg_value(args, "--out") ?? "contact_sheet.png"
+        return beat.engine.write_contact_sheet(g, out)?
     }
     provide { ui.WindowHost } {
         let capture = args.contains("--snapshot")
         let mode: ui.SurfaceMode = if capture { .Headless } else { .Standard { min_w_pt: 480.0, min_h_pt: 270.0 } }
-        let win = ui.Window.open(960.0, 540.0, TITLE, ui.tokens.Theme.Dark, mode)
+        let win = ui.Window.open(960.0, 540.0, g.title, ui.tokens.Theme.Dark, mode)
         if !win.is_open() {
             std.sys.Stdio.eprintln("Cannot open a native rendering surface")
             return 2
         }
-        let s = screen(move win)?
+        let s = beat.engine.screen(g, move win)?
         defer s.close()
         s.resize(960.0, 540.0)
         if capture {
-            let scene = if args.contains("--title") { "title" } else { arg_value(args, "--scene") ?? "play" }
-            let st_idx = arg_i32(args, "--stage", 0)
-            let wv_idx = arg_i32(args, "--wave", 0)
-            let out = arg_value(args, "--out") ?? "preview.png"
-            let w = setup_scene(scene, st_idx, wv_idx)
-            s.draw(w)
+            let scene = if args.contains("--title") { "title" } else { beat.engine.arg_value(args, "--scene") ?? "play" }
+            let st_idx = beat.engine.arg_i32(args, "--stage", 0)
+            let wv_idx = beat.engine.arg_i32(args, "--wave", 0)
+            let out = beat.engine.arg_value(args, "--out") ?? "preview.png"
+            let w = beat.engine.setup_scene(g, scene, st_idx, wv_idx)
+            s.draw(g, w)
             return snapshot(mut s, out)?
         }
-        let w = fresh()
-        play(mut s, mut w, args.contains("--smoke"))
+        let w = beat.engine.fresh(g)
+        play(g, mut s, mut w, args.contains("--smoke"))
     }
 }

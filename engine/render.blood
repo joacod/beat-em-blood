@@ -1,4 +1,6 @@
-namespace beat
+namespace beat.engine
+
+priv const NO_TINT: u32 = 0xffffff
 
 @derive(Copy)
 pub struct Texture { id: ui.ImageId, w: i32, h: i32 }
@@ -40,26 +42,26 @@ priv fn upload(mut win: ui.Window, path: str, w: i32, h: i32, legacy_h: i32 = 0,
     Texture { id, w, h: source.h.to_i32() }
 }
 
-pub fn screen(move win: ui.Window) -> Screen
+pub fn screen(g: Game, move win: ui.Window) -> Screen
     needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio }
     fails { image.Error, std.sys.IoError, AssetError } {
     errdefer win.close()
     win.core.fb.images.reserve(512)
-    let count = std.num.min<u64>(STAGES.to_u64(), MAX_STAGES)
+    let count = std.num.min<u64>(g.stages.to_u64(), MAX_STAGES)
     let skies: [Texture; 8] = [empty_tex(720, 270); 8]
     let roads: [Texture; 8] = [empty_tex(480, 270); 8]
     for i in 0..count {
-        let st = stage(i.to_i32())
+        let st = g.stage_info(i.to_i32())
         skies[i] = upload(mut win, st.sky, 720, 270)?
         roads[i] = upload(mut win, st.road, 480, 270)?
     }
-    let cast = upload(mut win, CAST, 800, 432, 288, 216)?
-    let hud = upload(mut win, UI_SHEET, 128, 64)?
-    let menus: Option<Texture> = if std.sys.Fs.exists(MENUS)? {
-        .Some(upload(mut win, MENUS, 480, 1080)?)
+    let cast = upload(mut win, g.assets.cast, 800, 432, 288, 216)?
+    let hud = upload(mut win, g.assets.ui_sheet, 128, 64)?
+    let menus: Option<Texture> = if g.assets.menus.len() > 0 && std.sys.Fs.exists(g.assets.menus)? {
+        .Some(upload(mut win, g.assets.menus, 480, 1080)?)
     } else { .None }
-    let story: Option<Texture> = if std.sys.Fs.exists(STORY_ART)? {
-        .Some(upload(mut win, STORY_ART, 480, 270 * STAGES)?)
+    let story: Option<Texture> = if g.assets.story.len() > 0 && std.sys.Fs.exists(g.assets.story)? {
+        .Some(upload(mut win, g.assets.story, 480, 270 * g.stages)?)
     } else { .None }
     Screen { win: move win, skies, roads, stage_count: count, cast, hud, menus, story }
 }
@@ -85,13 +87,13 @@ pub fn Screen.resize(mut s: Screen, w: f32, h: f32) {
 }
 
 priv fn Screen.blit(mut s: Screen, t: Texture, x: i32, y: i32, w: i32, h: i32,
-    sx: i32, sy: i32, sw: i32, sh: i32, color: u32 = UI_WHITE, alpha: f32 = 1.0) {
+    sx: i32, sy: i32, sw: i32, sh: i32, color: u32 = NO_TINT, alpha: f32 = 1.0) {
     let r = ui.Rect.new(s.bounds.x + x.to_f32() * s.scale, s.bounds.y + y.to_f32() * s.scale,
         w.to_f32() * s.scale, h.to_f32() * s.scale)
     let q = ui.engine.image_inst(r, s.bounds, t.id, 0, alpha)
     q.uv = std.simd.f32x4.from_array([sx.to_f32() / t.w.to_f32(), sy.to_f32() / t.h.to_f32(),
         (sx + sw).to_f32() / t.w.to_f32(), (sy + sh).to_f32() / t.h.to_f32()])
-    if color != UI_WHITE {
+    if color != NO_TINT {
         let k = alpha / 255.0
         q.tint = std.simd.f16x4.from_array([((color >> 16).to_f32() * k).to_f16(),
             (((color >> 8) & 255).to_f32() * k).to_f16(), ((color & 255).to_f32() * k).to_f16(), alpha.to_f16()])
@@ -113,20 +115,20 @@ priv fn Screen.label(mut s: Screen, x: i32, y: i32, text: str, size: i32, color:
 }
 
 /// Cells 10..16 are on the optional fourth row, reserved for hero jump and special poses.
-pub fn frame(a: Actor, jump_art: bool = true) -> i32 {
+pub fn frame(g: Game, a: Actor, jump_art: bool = true) -> i32 {
     if a.jump > 0 && (a.pose == .Jump || a.pose == .Attack) {
-        if a.jump <= TAKEOFF || a.jump >= LANDING { return if jump_art { 10 } else { 3 } }
+        if a.jump <= g.rules.takeoff || a.jump >= g.rules.landing() { return if jump_art { 10 } else { 3 } }
         if a.pose == .Attack {
-            let m = move_data(a.strike)
+            let m = g.move_info(a.strike)
             if a.age >= m.wind && a.age < m.wind + m.active {
                 if a.strike == .AirKick { return if jump_art { 15 } else { 7 } }
                 return if jump_art { 14 } else { 4 }
             }
         }
-        let t = a.jump - TAKEOFF
-        if !jump_art { return if t < HALF_FLIGHT { 1 } else { 2 } }
-        if t < HALF_FLIGHT * 2 / 3 { return 11 }
-        return if t < HALF_FLIGHT * 4 / 3 { 12 } else { 13 }
+        let t = a.jump - g.rules.takeoff
+        if !jump_art { return if t < g.rules.half_flight { 1 } else { 2 } }
+        if t < g.rules.half_flight * 2 / 3 { return 11 }
+        return if t < g.rules.half_flight * 4 / 3 { 12 } else { 13 }
     }
     match a.pose {
         .Idle | .Jump => 0
@@ -134,7 +136,7 @@ pub fn frame(a: Actor, jump_art: bool = true) -> i32 {
         .Hurt => 8
         .Down | .Out => 9
         .Attack => {
-            let m = move_data(a.strike)
+            let m = g.move_info(a.strike)
             if a.age < m.wind { return 3 }
             if a.age >= m.wind + m.active + 3 { return 0 }
             match a.strike {
@@ -155,35 +157,35 @@ pub fn sheet_row(skin: i32, cell: i32, cast_h: i32) -> i32 {
     skin
 }
 
-priv fn Screen.actor(mut s: Screen, a: Actor, camera: i32, show_bar: bool = true) {
+priv fn Screen.actor(mut s: Screen, g: Game, a: Actor, camera: i32, show_bar: bool = true) {
     if a.hp == 0 && (a.pose != .Out || a.age >= 32) { return }
     let x = a.x - camera
     let y = a.y
     if x < -48 || x > WIDTH + 48 { return }
-    let lift = elevation(a)
-    let radius = 19 - lift * 7 / JUMP_HEIGHT
-    s.fill(x - radius, y - 3, radius * 2, 6, UI_NAVY, 0.55)
+    let lift = elevation(g, a)
+    let radius = 19 - lift * 7 / g.rules.jump_height
+    s.fill(x - radius, y - 3, radius * 2, 6, g.palette.navy, 0.55)
     let flip = a.face < 0
-    let cell = frame(a, s.cast.h >= 288 && a.skin == 0)
+    let cell = frame(g, a, s.cast.h >= 288 && a.skin == 0)
     let sx = cell % 10 * 80 + (if flip { 80 } else { 0 })
     let row = sheet_row(a.skin, cell, s.cast.h)
     let bob: i32 = if a.pose == .Idle && a.age % 52 < 26 { 1 } else { 0 }
     let alpha: f32 = if a.invuln > 0 && a.pose != .Down && a.pose != .Out && (a.invuln / 3) % 2 == 0 { 0.45 } else { 1.0 }
     s.blit(s.cast, x - (if flip { 44 } else { 36 }), y - 67 - lift + bob, 80, 72,
-        sx, row * 72, 80 * a.face, 72, UI_WHITE, alpha)
+        sx, row * 72, 80 * a.face, 72, NO_TINT, alpha)
     if a.skin != 0 && a.hp > 0 && show_bar {
         if !a.boss {
             let cap = std.num.max<i32>(1, a.max_hp)
-            s.fill(x - 16, y - 69, 32, 5, UI_NAVY)
-            s.fill(x - 15, y - 68, a.hp * 30 / cap, 3, UI_RED)
+            s.fill(x - 16, y - 69, 32, 5, g.palette.navy)
+            s.fill(x - 15, y - 68, a.hp * 30 / cap, 3, g.palette.red)
         }
-        if a.pose == .Attack && a.age < move_data(a.strike).wind {
-            s.label(x - 4, y - 85, "!", 2, UI_GOLD)
+        if a.pose == .Attack && a.age < g.move_info(a.strike).wind {
+            s.label(x - 4, y - 85, "!", 2, g.palette.gold)
         }
     }
 }
 
-priv fn Screen.crowd(mut s: Screen, w: World, camera: i32) {
+priv fn Screen.crowd(mut s: Screen, g: Game, w: World, camera: i32) {
     let order: [u64; 5] = [0, 1, 2, 3, 4]
     let depth: [i32; 5] = [w.hero.y, w.foes[0].y, w.foes[1].y, w.foes[2].y, w.foes[3].y]
     for i in 1..5 {
@@ -195,11 +197,11 @@ priv fn Screen.crowd(mut s: Screen, w: World, camera: i32) {
         order[j] = i
     }
     for i in order {
-        if i == 0 { s.actor(w.hero, camera) } else { s.actor(w.foes[i - 1], camera) }
+        if i == 0 { s.actor(g, w.hero, camera) } else { s.actor(g, w.foes[i - 1], camera) }
     }
 }
 
-priv fn Screen.boss_bar(mut s: Screen, w: World, enc: Encounter) {
+priv fn Screen.boss_bar(mut s: Screen, g: Game, w: World, enc: Encounter) {
     for f in w.foes {
         if !f.boss || f.hp <= 0 { continue }
         let cap = std.num.max<i32>(1, f.max_hp)
@@ -207,19 +209,19 @@ priv fn Screen.boss_bar(mut s: Screen, w: World, enc: Encounter) {
         let bx: i32 = 130
         let by: i32 = 240
         let bw: i32 = 220
-        s.fill(bx - 4, by - 13, bw + 8, 25, UI_NAVY)
-        s.label(bx, by - 10, enc.boss_name, 1, if enraged { UI_GOLD } else { UI_CREAM })
-        if enraged { s.label(bx + bw - 42, by - 10, "PHASE 2", 1, UI_GOLD) }
-        s.fill(bx, by, bw, 8, UI_BAR_BG)
-        s.fill(bx, by, bw * f.hp / cap, 8, if enraged { UI_GOLD } else { UI_RED })
+        s.fill(bx - 4, by - 13, bw + 8, 25, g.palette.navy)
+        s.label(bx, by - 10, enc.boss_name, 1, if enraged { g.palette.gold } else { g.palette.cream })
+        if enraged { s.label(bx + bw - 42, by - 10, "PHASE 2", 1, g.palette.gold) }
+        s.fill(bx, by, bw, 8, g.palette.bar_bg)
+        s.fill(bx, by, bw * f.hp / cap, 8, if enraged { g.palette.gold } else { g.palette.red })
         return
     }
 }
 
-pub fn Screen.draw(mut s: Screen, w: World) {
+pub fn Screen.draw(mut s: Screen, g: Game, w: World) {
     s.win.core.fb.images.clear()
     let st_idx = std.num.clamp<i32>(w.stage, 0, s.stage_count.to_i32() - 1)
-    let st = stage(st_idx)
+    let st = g.stage_info(st_idx)
     let sky = s.skies[st_idx.to_u64()]
     let road = s.roads[st_idx.to_u64()]
     let cam = w.camera + (if w.stop > 0 { w.stop % 2 * 4 - 2 } else { 0 })
@@ -231,79 +233,79 @@ pub fn Screen.draw(mut s: Screen, w: World) {
     if offset > 0 { s.blit(road, WIDTH - offset, 0, WIDTH, HEIGHT, 0, 0, WIDTH, HEIGHT) }
     if w.mode == .Title {
         if s.menu_art(0) { return }
-        s.actor(w.hero, cam)
-        let foe_hp = fighter(TITLE_FOE_SKIN).hp
-        s.actor(Actor { skin: TITLE_FOE_SKIN, x: 395, y: w.hero.y, hp: foe_hp, max_hp: foe_hp, face: -1 }, cam, false)
-        s.title()
+        s.actor(g, w.hero, cam)
+        let foe_hp = g.fighter_info(g.copy.title_foe_skin).hp
+        s.actor(g, Actor { skin: g.copy.title_foe_skin, x: 395, y: w.hero.y, hp: foe_hp, max_hp: foe_hp, face: -1 }, cam, false)
+        s.title(g)
         return
     }
     if w.mode == .Story {
         if s.story_art(0) { return }
-        s.story_card(st)
+        s.story_card(g, st)
         return
     }
     if w.mode == .StageClear {
-        let next_idx = std.num.min<i32>(st_idx + 1, STAGES - 1)
+        let next_idx = std.num.min<i32>(st_idx + 1, g.stages - 1)
         if s.story_art(next_idx) { return }
-        s.clear_card(w, st, stage(next_idx))
+        s.clear_card(g, w, st, g.stage_info(next_idx))
         return
     }
     for item in w.pickups {
         if !item.live { continue }
         let bounce = if w.ticks % 50 < 25 { 0i32 } else { 2i32 }
-        s.fill(item.x - cam - 8, item.y, 16, 3, UI_NAVY, 0.6)
+        s.fill(item.x - cam - 8, item.y, 16, 3, g.palette.navy, 0.6)
         s.blit(s.hud, item.x - cam - 8, item.y - 16 - bounce, 16, 14, if item.heal { 16 } else { 32 }, 52, 12, 10)
     }
-    s.crowd(w, cam)
+    s.crowd(g, w, cam)
     if w.spark > 0 {
         let r = w.spark * 2
-        s.fill(w.spark_x - cam - r, w.spark_y - 1, r * 2, 3, UI_GOLD)
-        s.fill(w.spark_x - cam - 1, w.spark_y - r, 3, r * 2, UI_WHITE)
+        s.fill(w.spark_x - cam - r, w.spark_y - 1, r * 2, 3, g.palette.gold)
+        s.fill(w.spark_x - cam - 1, w.spark_y - r, 3, r * 2, g.palette.white)
     }
     let hero_cap = std.num.max<i32>(1, w.hero.max_hp)
-    s.fill(10, 10, 132, 29, UI_NAVY)
-    s.label(16, 15, HERO_LABEL, 1, UI_CREAM)
-    s.fill(16, 26, 120, 7, UI_BAR_BG)
-    s.fill(16, 26, 120 * w.hero.hp / hero_cap, 7, UI_AQUA)
-    s.label(74, 15, "PTS ${w.score}", 1, UI_GOLD)
-    if w.chain > 1 { s.label(16, 46, "${w.chain} HITS", 2, UI_GOLD) }
-    let enc = encounter(w.stage, w.wave)
+    s.fill(10, 10, 132, 29, g.palette.navy)
+    s.label(16, 15, g.copy.hero_label, 1, g.palette.cream)
+    s.fill(16, 26, 120, 7, g.palette.bar_bg)
+    s.fill(16, 26, 120 * w.hero.hp / hero_cap, 7, g.palette.aqua)
+    s.label(74, 15, "PTS ${w.score}", 1, g.palette.gold)
+    if w.chain > 1 { s.label(16, 46, "${w.chain} HITS", 2, g.palette.gold) }
+    let enc = g.encounter_info(w.stage, w.wave)
     let wave_tag = if w.wave + 1 < 10 { "${w.stage + 1}-0${w.wave + 1}" } else { "${w.stage + 1}-${w.wave + 1}" }
-    s.fill(322, 10, 148, 19, UI_NAVY)
-    s.label(328, 16, wave_tag, 1, UI_AQUA)
-    s.label(358, 16, enc.name, 1, UI_CREAM)
-    s.boss_bar(w, enc)
+    s.fill(322, 10, 148, 19, g.palette.navy)
+    s.label(328, 16, wave_tag, 1, g.palette.aqua)
+    s.label(358, 16, enc.name, 1, g.palette.cream)
+    s.boss_bar(g, w, enc)
     if w.banner > 0 && enc.boss_name.len() > 0 && w.mode == .Play {
-        s.fill(120, 62, 240, 50, UI_NAVY)
-        s.fill(120, 62, 240, 3, UI_RED)
-        s.center(69, "WARNING", 2, UI_RED)
-        s.center(86, enc.boss_name, 1, UI_CREAM)
-        s.center(99, enc.boss_taunt, 1, UI_GOLD)
+        s.fill(120, 62, 240, 50, g.palette.navy)
+        s.fill(120, 62, 240, 3, g.palette.red)
+        s.center(69, "WARNING", 2, g.palette.red)
+        s.center(86, enc.boss_name, 1, g.palette.cream)
+        s.center(99, enc.boss_taunt, 1, g.palette.gold)
     }
     if w.cleared == 36 && w.mode == .Play {
-        s.fill(398, 96, 82, 26, UI_NAVY)
-        s.label(408, 102, "GO", 2, UI_GOLD)
+        s.fill(398, 96, 82, 26, g.palette.navy)
+        s.label(408, 102, "GO", 2, g.palette.gold)
         let x = if w.ticks % 40 < 20 { 440i32 } else { 446i32 }
         for i in 0i32..7i32 {
-            s.fill(x + i * 2, 102 + i, 9, 2, UI_GOLD)
-            s.fill(x + i * 2, 115 - i, 9, 2, UI_GOLD)
+            s.fill(x + i * 2, 102 + i, 9, 2, g.palette.gold)
+            s.fill(x + i * 2, 115 - i, 9, 2, g.palette.gold)
         }
     }
     if w.mode == .Play { return }
     if s.menu_art(if w.mode == .Pause { 1 } else if w.mode == .Won { 2 } else { 3 }) { return }
-    s.fill(0, 0, WIDTH, HEIGHT, UI_NAVY, 0.55)
-    s.fill(78, 79, 324, 114, UI_NAVY)
-    s.fill(78, 79, 324, 3, if w.mode == .Lost { UI_RED } else { UI_AQUA })
-    let header = if w.mode == .Pause { PAUSE_HEADER } else if w.mode == .Lost { DEFEAT_HEADER } else { VICTORY_HEADER }
-    s.center(98, header, 3, UI_CREAM)
+    s.fill(0, 0, WIDTH, HEIGHT, g.palette.navy, 0.55)
+    s.fill(78, 79, 324, 114, g.palette.navy)
+    s.fill(78, 79, 324, 3, if w.mode == .Lost { g.palette.red } else { g.palette.aqua })
+    let header = if w.mode == .Pause { g.copy.pause_header } else if w.mode == .Lost { g.copy.defeat_header } else { g.copy.victory_header }
+    s.center(98, header, 3, g.palette.cream)
     if w.mode == .Pause {
-        s.center(130, "ARROWS MOVE  Z PUNCH  X KICK  C SPECIAL", 1, UI_WHITE)
-        s.center(145, "SPACE JUMP   AIR PUNCH OR KICK", 1, UI_AQUA)
-        s.center(166, "ENTER TO RESUME", 1, UI_GOLD)
+        s.center(130, "ARROWS MOVE  Z PUNCH  X KICK  C SPECIAL", 1, g.palette.white)
+        s.center(145, "SPACE JUMP   AIR PUNCH OR KICK", 1, g.palette.aqua)
+        s.center(166, "ENTER TO RESUME", 1, g.palette.gold)
     } else {
-        s.center(134, if w.mode == .Won { ENDING } else { DEFEAT }, 1, UI_WHITE)
-        s.center(149, "PTS ${w.score}", 1, UI_AQUA)
-        s.center(168, "ENTER TO PLAY AGAIN", 1, UI_GOLD)
+        s.center(134, if w.mode == .Won { g.copy.ending } else { g.copy.defeat }, 1, g.palette.white)
+        s.center(149, "PTS ${w.score}", 1, g.palette.aqua)
+        s.center(168, "ENTER TO PLAY AGAIN", 1, g.palette.gold)
     }
 }
 
@@ -323,43 +325,43 @@ priv fn Screen.story_art(mut s: Screen, row: i32) -> bool {
     true
 }
 
-priv fn Screen.story_card(mut s: Screen, st: Stage) {
-    s.fill(0, 0, WIDTH, HEIGHT, UI_NAVY, 0.72)
-    s.fill(56, 48, 368, 174, UI_NAVY)
-    s.fill(56, 48, 368, 3, UI_AQUA)
-    s.center(68, TITLE, 3, UI_CREAM)
-    s.center(104, OPENING_LINE_1, 1, UI_WHITE)
-    s.center(118, OPENING_LINE_2, 1, UI_WHITE)
-    s.fill(100, 140, 280, 1, UI_AQUA)
-    s.center(152, st.intro_title, 2, UI_GOLD)
-    s.center(174, st.intro_line, 1, UI_CREAM)
-    s.center(198, "ENTER TO FIGHT", 1, UI_GOLD)
+priv fn Screen.story_card(mut s: Screen, g: Game, st: Stage) {
+    s.fill(0, 0, WIDTH, HEIGHT, g.palette.navy, 0.72)
+    s.fill(56, 48, 368, 174, g.palette.navy)
+    s.fill(56, 48, 368, 3, g.palette.aqua)
+    s.center(68, g.title, 3, g.palette.cream)
+    s.center(104, g.copy.opening_line_1, 1, g.palette.white)
+    s.center(118, g.copy.opening_line_2, 1, g.palette.white)
+    s.fill(100, 140, 280, 1, g.palette.aqua)
+    s.center(152, st.intro_title, 2, g.palette.gold)
+    s.center(174, st.intro_line, 1, g.palette.cream)
+    s.center(198, "ENTER TO FIGHT", 1, g.palette.gold)
 }
 
-priv fn Screen.clear_card(mut s: Screen, w: World, st: Stage, next: Stage) {
-    s.fill(0, 0, WIDTH, HEIGHT, UI_NAVY, 0.72)
-    s.fill(56, 42, 368, 186, UI_NAVY)
-    s.fill(56, 42, 368, 3, UI_GOLD)
-    s.center(60, "STAGE CLEAR", 3, UI_CREAM)
-    s.center(94, st.clear_line, 1, UI_WHITE)
-    s.center(112, "PTS ${w.score}", 2, UI_GOLD)
-    s.fill(100, 138, 280, 1, UI_AQUA)
-    s.center(150, next.intro_title, 2, UI_AQUA)
-    s.center(172, next.intro_line, 1, UI_CREAM)
-    s.center(200, "ENTER FOR NEXT STAGE", 1, UI_GOLD)
+priv fn Screen.clear_card(mut s: Screen, g: Game, w: World, st: Stage, next: Stage) {
+    s.fill(0, 0, WIDTH, HEIGHT, g.palette.navy, 0.72)
+    s.fill(56, 42, 368, 186, g.palette.navy)
+    s.fill(56, 42, 368, 3, g.palette.gold)
+    s.center(60, "STAGE CLEAR", 3, g.palette.cream)
+    s.center(94, st.clear_line, 1, g.palette.white)
+    s.center(112, "PTS ${w.score}", 2, g.palette.gold)
+    s.fill(100, 138, 280, 1, g.palette.aqua)
+    s.center(150, next.intro_title, 2, g.palette.aqua)
+    s.center(172, next.intro_line, 1, g.palette.cream)
+    s.center(200, "ENTER FOR NEXT STAGE", 1, g.palette.gold)
 }
 
-priv fn Screen.title(mut s: Screen) {
-    s.fill(0, 0, WIDTH, 144, UI_NAVY, 0.34)
-    s.center(23, DISTRICT, 1, UI_AQUA)
-    s.center(52, TITLE, 7, UI_NAVY)
-    s.center(48, TITLE, 7, UI_RED)
-    s.center(45, TITLE, 7, UI_CREAM)
-    s.fill(132, 111, 216, 19, UI_NAVY)
-    s.center(117, INTRO, 1, UI_WHITE)
-    s.fill(142, 165, 196, 32, UI_NAVY)
-    s.fill(142, 194, 196, 3, UI_AQUA)
-    s.center(173, "ENTER TO START", 2, UI_GOLD)
-    s.fill(0, 229, WIDTH, 25, UI_NAVY)
-    s.center(238, "ARROWS MOVE   Z PUNCH   X KICK   C SPECIAL   SPACE JUMP", 1, UI_CREAM)
+priv fn Screen.title(mut s: Screen, g: Game) {
+    s.fill(0, 0, WIDTH, 144, g.palette.navy, 0.34)
+    s.center(23, g.copy.district, 1, g.palette.aqua)
+    s.center(52, g.title, 7, g.palette.navy)
+    s.center(48, g.title, 7, g.palette.red)
+    s.center(45, g.title, 7, g.palette.cream)
+    s.fill(132, 111, 216, 19, g.palette.navy)
+    s.center(117, g.copy.intro, 1, g.palette.white)
+    s.fill(142, 165, 196, 32, g.palette.navy)
+    s.fill(142, 194, 196, 3, g.palette.aqua)
+    s.center(173, "ENTER TO START", 2, g.palette.gold)
+    s.fill(0, 229, WIDTH, 25, g.palette.navy)
+    s.center(238, "ARROWS MOVE   Z PUNCH   X KICK   C SPECIAL   SPACE JUMP", 1, g.palette.cream)
 }

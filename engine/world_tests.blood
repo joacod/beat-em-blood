@@ -1,4 +1,4 @@
-namespace beat
+namespace beat.engine
 
 test "timer distributes exactly sixty steps across a second" {
     let t = Timer {}
@@ -10,27 +10,32 @@ test "timer distributes exactly sixty steps across a second" {
 }
 
 test "belt movement and camera stay within the unlocked encounter" {
+    let g = fixture_game()
     let w = World { gate: 960 }
     for _ in 0..600 {
-        walk(mut w, Pad { up: true, right: true })
+        walk(g, mut w, Pad { up: true, right: true })
         follow(mut w)
     }
     assert w.hero.x == 942 && w.hero.y == BACK && w.camera == 480
     for _ in 0..300 {
-        walk(mut w, Pad { down: true, left: true })
+        walk(g, mut w, Pad { down: true, left: true })
         follow(mut w)
     }
     assert w.hero.x == 498 && w.hero.y == FRONT && w.hero.face == -1
 }
 
 test "jump elevation peaks symmetrically and air steering preserves attack facing" {
-    assert elevation(Actor {}) == 0
-    assert elevation(Actor { jump: TAKEOFF }) == 0
-    assert elevation(Actor { jump: TAKEOFF + 1 }) > 0
-    assert elevation(Actor { jump: TAKEOFF + HALF_FLIGHT }) == JUMP_HEIGHT
-    assert elevation(Actor { jump: TAKEOFF + 6 }) == elevation(Actor { jump: LANDING - 6 })
-    assert elevation(Actor { jump: LANDING }) == 0
-    let a = Actor { x: 100, y: 200, face: 1, jump: TAKEOFF + 4, pose: .Jump }
+    let g = fixture_game()
+    let takeoff = g.rules.takeoff
+    let half_flight = g.rules.half_flight
+    let landing = g.rules.landing()
+    assert elevation(g, Actor {}) == 0
+    assert elevation(g, Actor { jump: takeoff }) == 0
+    assert elevation(g, Actor { jump: takeoff + 1 }) > 0
+    assert elevation(g, Actor { jump: takeoff + half_flight }) == g.rules.jump_height
+    assert elevation(g, Actor { jump: takeoff + 6 }) == elevation(g, Actor { jump: landing - 6 })
+    assert elevation(g, Actor { jump: landing }) == 0
+    let a = Actor { x: 100, y: 200, face: 1, jump: takeoff + 4, pose: .Jump }
     steer(mut a, -3, -2, 18, 462)
     assert a.x == 97 && a.y == 198 && a.face == -1 && a.pose == .Jump
     begin(mut a, .AirKick)

@@ -1,0 +1,119 @@
+namespace beat.engine
+
+test "pickup rules preserve unused health and consume coins only once" {
+    let g = fixture_game()
+    let w = fresh(g)
+    let p = Pad {}
+    toggle(g, mut w, mut p, true)
+    toggle(g, mut w, mut p, true)
+    w.hero.x = w.pickups[0].x
+    w.hero.y = w.pickups[0].y
+    step(g, mut w, mut p)
+    assert w.pickups[0].live
+    w.hero.hp = 95
+    step(g, mut w, mut p)
+    assert w.hero.hp == 100 && !w.pickups[0].live
+    w.hero.x = w.pickups[1].x
+    w.hero.y = w.pickups[1].y
+    step(g, mut w, mut p)
+    step(g, mut w, mut p)
+    assert w.score == g.rules.bonus && !w.pickups[1].live
+}
+
+test "reinforcement subwaves spawn inside a locked arena before unlocking" {
+    let g = fixture_game()
+    let w = fresh(g)
+    let p = Pad {}
+    toggle(g, mut w, mut p, true)
+    toggle(g, mut w, mut p, true)
+    spawn_wave(g, mut w, 0, 1)
+    assert w.subwave == 0 && g.encounter_info(0, 1).has_reinforce
+    for a in mut w.foes { a.hp = 0 }
+    for _ in 0..25 { step(g, mut w, mut p) }
+    assert w.subwave == 1 && w.foes[0].hp > 0 && w.gate == 2 * WIDTH
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn complete_run(g: Game, mut w: World) {
+    let p = Pad {}
+    for tick in 0..16_000 {
+        if w.mode == .StageClear {
+            toggle(g, mut w, mut p, true)
+            continue
+        }
+        if w.mode != .Play { return }
+        let target_x: i32 = 0
+        let target_y: i32 = 0
+        let have_target = false
+        let nearest: i32 = 2000
+        let dx: i32 = 2000
+        let dy: i32 = 0
+        let close: i32 = 0
+        for a in w.foes {
+            if a.hp <= 0 { continue }
+            let adx = a.x - w.hero.x
+            let ady = a.y - w.hero.y
+            if adx.abs() <= 58 && ady.abs() <= 24 { close += 1 }
+            let dist = adx.abs() + ady.abs()
+            if dist < nearest {
+                nearest = dist
+                dx = adx
+                dy = ady
+                target_x = a.x
+                target_y = a.y
+                have_target = true
+            }
+        }
+        if w.hero.hp < 75 {
+            for item in w.pickups {
+                if item.live && item.heal {
+                    target_x = item.x
+                    target_y = item.y
+                    have_target = true
+                }
+            }
+        }
+        let mx = if have_target { target_x - w.hero.x } else { dx }
+        let my = if have_target { target_y - w.hero.y } else { dy }
+        p.left = mx < -2
+        p.right = mx >= -2
+        p.up = my < -3
+        p.down = my > 3
+        if close >= 2 && w.hero.hp > 55 && tick % 90 == 0 {
+            p.pressed = .Special
+        } else if dx.abs() <= 55 && dy.abs() <= 16 && tick % 6 == 0 {
+            p.pressed = .Kick
+        }
+        step(g, mut w, mut p)
+    }
+}
+
+test "ordinary input clears both stages and wins without heap allocation" {
+    let g = fixture_game()
+    let w = fresh(g)
+    let p = Pad {}
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .Story
+    toggle(g, mut w, mut p, true)
+    assert w.mode == .Play
+    complete_run(g, mut w)
+    assert w.mode == .Won
+    assert w.stage == g.stages - 1 && w.wave == g.stage_info(g.stages - 1).waves - 1 && w.score > 0
+    toggle(g, mut w, mut p, true)
+    assert w.stage == 0 && w.wave == 0 && w.camera == 0 && w.score == 0
+}
+
+test "inspect helpers parse args and build stage scenes" {
+    let g = fixture_game()
+    let args: [str; 4] = ["--stage", "1", "--wave", "2"]
+    assert arg_i32(args, "--stage", 0) == 1
+    assert arg_i32(args, "--wave", 0) == 2
+    assert arg_i32(args, "--missing", 7) == 7
+    let boss = setup_scene(g, "play", 1, 2)
+    assert boss.mode == .Play && boss.stage == 1 && boss.wave == 2
+    assert boss.banner > 0
+    let clear = setup_scene(g, "stage_clear", 0, 2)
+    assert clear.mode == .StageClear && clear.stage == 0
+    let st = setup_scene(g, "story", 0, 0)
+    assert st.mode == .Story
+}

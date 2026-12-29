@@ -410,10 +410,10 @@ priv fn lettering() -> image.Image {
 }
 
 pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, image.Error } {
-    std.sys.Fs.write("assets/fighters.png", image.png_encode(cast_sheet())?)?
-    std.sys.Fs.write("assets/harbor.png", image.png_encode(sky())?)?
-    std.sys.Fs.write("assets/pier.png", image.png_encode(pier())?)?
-    std.sys.Fs.write("assets/yard_sky.png", image.png_encode(yard_sky())?)?
-    std.sys.Fs.write("assets/yard_road.png", image.png_encode(yard_road())?)?
-    std.sys.Fs.write("assets/hud.png", image.png_encode(lettering())?)?
+    std.sys.Fs.write("games/breakwater/assets/fighters.png", image.png_encode(cast_sheet())?)?
+    std.sys.Fs.write("games/breakwater/assets/harbor.png", image.png_encode(sky())?)?
+    std.sys.Fs.write("games/breakwater/assets/pier.png", image.png_encode(pier())?)?
+    std.sys.Fs.write("games/breakwater/assets/yard_sky.png", image.png_encode(yard_sky())?)?
+    std.sys.Fs.write("games/breakwater/assets/yard_road.png", image.png_encode(yard_road())?)?
+    std.sys.Fs.write("games/breakwater/assets/hud.png", image.png_encode(lettering())?)?
 }

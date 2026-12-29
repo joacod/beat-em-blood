@@ -1,13 +1,13 @@
-namespace beat
+namespace beat.engine
 
 priv fn dummy(w: i32, h: i32) -> Texture {
     Texture { id: ui.ImageId.none(), w, h }
 }
 
-priv fn test_screen(cast_h: i32 = 432) -> Screen {
+priv fn test_screen(g: Game, cast_h: i32 = 432) -> Screen {
     let s = Screen {
         win: ui.Window.headless(ui.tokens.Theme.Dark),
-        stage_count: STAGES.to_u64(),
+        stage_count: g.stages.to_u64(),
         cast: dummy(800, cast_h),
         hud: dummy(128, 64)
     }
@@ -16,46 +16,48 @@ priv fn test_screen(cast_h: i32 = 432) -> Screen {
 }
 
 @budget(max_heap_allocs: 0, max_buffer_copies: 0)
-priv fn draw_frame(mut s: Screen, w: World) {
-    s.draw(w)
+priv fn draw_frame(mut s: Screen, g: Game, w: World) {
+    s.draw(g, w)
 }
 
 test "frame batches reuse memory and menu sheets replace generated lettering" {
-    let s = test_screen(216)
+    let g = fixture_game()
+    let s = test_screen(g, 216)
     s.resize(1200.0, 540.0)
     assert s.bounds.x == 120.0 && s.bounds.y == 0.0 && s.scale == 2.0
-    let w = fresh()
-    draw_frame(mut s, w)
+    let w = fresh(g)
+    draw_frame(mut s, g, w)
     assert s.win.core.fb.images.len() > 50
     w.mode = .Play
     w.chain = 4
     w.score = 2500
-    draw_frame(mut s, w)
+    draw_frame(mut s, g, w)
     let count = s.win.core.fb.images.len()
     s.menus = .Some(dummy(480, 1080))
     w.mode = .Won
-    draw_frame(mut s, w)
+    draw_frame(mut s, g, w)
     assert s.win.core.fb.images.len() == count + 1
     w.mode = .Title
-    draw_frame(mut s, w)
+    draw_frame(mut s, g, w)
     assert s.win.core.fb.images.len() == 3
 }
 
 test "animation selects windup, strike, recovery, down, special and boss rows" {
+    let g = fixture_game()
     let a = Actor {}
     begin(mut a, .Kick)
-    assert frame(a) == 3
-    a.age = move_data(.Kick).wind
-    assert frame(a) == 7
-    a.age = move_data(.Kick).end - 1
-    assert frame(a) == 0
+    assert frame(g, a) == 3
+    a.age = g.move_info(.Kick).wind
+    assert frame(g, a) == 7
+    a.age = g.move_info(.Kick).end - 1
+    assert frame(g, a) == 0
     a.pose = .Down
-    assert frame(a) == 9
+    assert frame(g, a) == 9
     a.pose = .Out
-    assert frame(a) == 9
+    assert frame(g, a) == 9
     begin(mut a, .Special)
-    a.age = move_data(.Special).wind
-    assert frame(a, true) == 16 && frame(a, false) == 7
+    a.age = g.move_info(.Special).wind
+    assert frame(g, a, true) == 16 && frame(g, a, false) == 7
     assert sheet_row(0, 16, 432) == 3
     assert sheet_row(3, 0, 432) == 4
     assert sheet_row(4, 0, 432) == 5
@@ -64,59 +66,64 @@ test "animation selects windup, strike, recovery, down, special and boss rows" {
 }
 
 test "jump animation uses fourth row and falls back for three-row sheets" {
+    let g = fixture_game()
+    let takeoff = g.rules.takeoff
+    let half_flight = g.rules.half_flight
+    let landing = g.rules.landing()
     let a = Actor { pose: .Jump, jump: 1 }
-    assert frame(a, true) == 10 && frame(a, false) == 3
-    a.jump = TAKEOFF + 2
-    assert frame(a, true) == 11 && frame(a, false) == 1
-    a.jump = TAKEOFF + HALF_FLIGHT
-    assert frame(a, true) == 12 && frame(a, false) == 2
-    a.jump = LANDING - 2
-    assert frame(a, true) == 13 && frame(a, false) == 2
-    a.jump = LANDING
-    assert frame(a, true) == 10 && frame(a, false) == 3
+    assert frame(g, a, true) == 10 && frame(g, a, false) == 3
+    a.jump = takeoff + 2
+    assert frame(g, a, true) == 11 && frame(g, a, false) == 1
+    a.jump = takeoff + half_flight
+    assert frame(g, a, true) == 12 && frame(g, a, false) == 2
+    a.jump = landing - 2
+    assert frame(g, a, true) == 13 && frame(g, a, false) == 2
+    a.jump = landing
+    assert frame(g, a, true) == 10 && frame(g, a, false) == 3
 
     begin(mut a, .AirPunch)
-    a.jump = TAKEOFF + 8
-    a.age = move_data(.AirPunch).wind
-    assert frame(a, true) == 14 && frame(a, false) == 4
+    a.jump = takeoff + 8
+    a.age = g.move_info(.AirPunch).wind
+    assert frame(g, a, true) == 14 && frame(g, a, false) == 4
 
     begin(mut a, .AirKick)
-    a.jump = TAKEOFF + 8
-    a.age = move_data(.AirKick).wind
-    assert frame(a, true) == 15 && frame(a, false) == 7
+    a.jump = takeoff + 8
+    a.age = g.move_info(.AirKick).wind
+    assert frame(g, a, true) == 15 && frame(g, a, false) == 7
 
-    let s = test_screen(432)
+    let s = test_screen(g, 432)
     s.resize(960.0, 540.0)
-    let w = fresh()
+    let w = fresh(g)
     w.mode = .Play
     w.hero.pose = .Jump
-    w.hero.jump = TAKEOFF + HALF_FLIGHT
-    draw_frame(mut s, w)
+    w.hero.jump = takeoff + half_flight
+    draw_frame(mut s, g, w)
     assert s.win.core.fb.images.len() > 0
     w.mode = .Pause
-    draw_frame(mut s, w)
+    draw_frame(mut s, g, w)
     assert s.win.core.fb.images.len() > 0
 }
 
 test "story, stage clear and boss hud render with zero allocation" {
-    let s = test_screen(432)
+    let g = fixture_game()
+    let s = test_screen(g, 432)
     s.resize(960.0, 540.0)
-    let w = fresh()
+    let w = fresh(g)
     w.mode = .Story
-    draw_frame(mut s, w)
+    draw_frame(mut s, g, w)
     let story_count = s.win.core.fb.images.len()
     assert story_count > 10
-    s.story = .Some(dummy(480, 270 * STAGES))
-    draw_frame(mut s, w)
+    s.story = .Some(dummy(480, 270 * g.stages))
+    draw_frame(mut s, g, w)
     assert s.win.core.fb.images.len() == 3
     s.story = .None
     w.mode = .StageClear
-    draw_frame(mut s, w)
+    draw_frame(mut s, g, w)
     assert s.win.core.fb.images.len() > 10
-    spawn_wave(mut w, 0, 2)
+    spawn_wave(g, mut w, 0, 2)
     w.camera = 2 * WIDTH
     w.hero.x = w.camera + 85
     w.mode = .Play
-    draw_frame(mut s, w)
+    draw_frame(mut s, g, w)
     assert s.win.core.fb.images.len() > 40
 }

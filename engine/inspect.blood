@@ -1,4 +1,4 @@
-namespace beat
+namespace beat.engine
 
 pub fn arg_value(args: [str], flag: str) -> Option<str> {
     let i: u64 = 0
@@ -18,11 +18,11 @@ pub fn arg_i32(args: [str], flag: str, fallback: i32) -> i32 {
     parsed.to_i32()
 }
 
-pub fn setup_scene(scene: str, stage_index: i32, wave_index: i32) -> World {
-    let st_idx = std.num.clamp<i32>(stage_index, 0, STAGES - 1)
-    let st = stage(st_idx)
+pub fn setup_scene(g: Game, scene: str, stage_index: i32, wave_index: i32) -> World {
+    let st_idx = std.num.clamp<i32>(stage_index, 0, g.stages - 1)
+    let st = g.stage_info(st_idx)
     let w_idx = std.num.clamp<i32>(wave_index, 0, std.num.max<i32>(0, st.waves - 1))
-    let w = fresh()
+    let w = fresh(g)
     if scene == "title" {
         w.mode = .Title
         return w
@@ -31,7 +31,7 @@ pub fn setup_scene(scene: str, stage_index: i32, wave_index: i32) -> World {
         w.mode = .Story
         return w
     }
-    spawn_wave(mut w, st_idx, w_idx)
+    spawn_wave(g, mut w, st_idx, w_idx)
     w.camera = w_idx * WIDTH
     w.hero.x = w.camera + 85
     w.hero.y = 205
@@ -56,13 +56,13 @@ pub fn setup_scene(scene: str, stage_index: i32, wave_index: i32) -> World {
     }
     w.mode = .Play
     let pad = Pad { right: true }
-    let is_boss = encounter(st_idx, w_idx).boss_name.len() > 0
+    let is_boss = g.encounter_info(st_idx, w_idx).boss_name.len() > 0
     if is_boss {
-        for _ in 0..18 { step(mut w, mut pad) }
+        for _ in 0..18 { step(g, mut w, mut pad) }
     } else {
-        for _ in 0..27 { step(mut w, mut pad) }
+        for _ in 0..27 { step(g, mut w, mut pad) }
         pad.pressed = .Kick
-        for _ in 0..10 { step(mut w, mut pad) }
+        for _ in 0..10 { step(g, mut w, mut pad) }
     }
     if scene == "pause" { w.mode = .Pause }
     w
@@ -104,17 +104,17 @@ priv fn check_png(path: str, w: i32, h: i32, alt_h: i32, alt_h2: i32, mut errs: 
     }
 }
 
-priv fn check_cast_padding(mut errs: i32) needs { std.sys.Fs, std.sys.Stdio } {
-    let bytes = std.sys.Fs.read(CAST) catch {
+priv fn check_cast_padding(cast_path: str, mut errs: i32) needs { std.sys.Fs, std.sys.Stdio } {
+    let bytes = std.sys.Fs.read(cast_path) catch {
         std.sys.IoError { .. } => {
-            std.sys.Stdio.eprintln("FAIL unreadable $CAST during padding check")
+            std.sys.Stdio.eprintln("FAIL unreadable $cast_path during padding check")
             errs += 1
             return
         }
     }
     let img = image.png_decode(bytes, image.Caps { max_pixels: 800 * 432 }, .Libpng) catch {
         _ => {
-            std.sys.Stdio.eprintln("FAIL invalid png $CAST during padding check")
+            std.sys.Stdio.eprintln("FAIL invalid png $cast_path during padding check")
             errs += 1
             return
         }
@@ -137,13 +137,13 @@ priv fn check_cast_padding(mut errs: i32) needs { std.sys.Fs, std.sys.Stdio } {
                 if left_a > 0 || right_a > 0 { hit = true }
             }
             if hit {
-                std.sys.Stdio.eprintln("FAIL edge bleed in $CAST cell row=$r col=$c")
+                std.sys.Stdio.eprintln("FAIL edge bleed in $cast_path cell row=$r col=$c")
                 bad += 1
             }
         }
     }
     if bad == 0 {
-        std.sys.Stdio.eprintln("OK   $CAST cell border padding clean ($rows rows)")
+        std.sys.Stdio.eprintln("OK   $cast_path cell border padding clean ($rows rows)")
     } else {
         errs += bad
     }
@@ -161,17 +161,17 @@ priv fn check_spawn_bounds(sp: Spawn, label: str, mut errs: i32) needs { std.sys
     }
 }
 
-pub fn validate_assets() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+pub fn validate_assets(g: Game) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     let errs: i32 = 0
-    check_png(CAST, 800, 432, 288, 216, mut errs)
-    check_cast_padding(mut errs)
-    check_png(UI_SHEET, 128, 64, 0, 0, mut errs)
-    if STAGES < 1 || STAGES > MAX_STAGES.to_i32() {
-        std.sys.Stdio.eprintln("FAIL STAGES=$STAGES outside 1..$MAX_STAGES")
+    check_png(g.assets.cast, 800, 432, 288, 216, mut errs)
+    check_cast_padding(g.assets.cast, mut errs)
+    check_png(g.assets.ui_sheet, 128, 64, 0, 0, mut errs)
+    if g.stages < 1 || g.stages > MAX_STAGES.to_i32() {
+        std.sys.Stdio.eprintln("FAIL STAGES=${g.stages} outside 1..$MAX_STAGES")
         errs += 1
     }
-    for s in 0..STAGES {
-        let st = stage(s)
+    for s in 0..g.stages {
+        let st = g.stage_info(s)
         check_png(st.sky, 720, 270, 0, 0, mut errs)
         check_png(st.road, 480, 270, 0, 0, mut errs)
         if st.waves < 1 {
@@ -179,7 +179,7 @@ pub fn validate_assets() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
             errs += 1
         }
         for wv in 0..st.waves {
-            let enc = encounter(s, wv)
+            let enc = g.encounter_info(s, wv)
             let active: i32 = 0
             for i in 0..CAPACITY {
                 if enc.crew[i].skin != 0 { active += 1 }
@@ -201,8 +201,15 @@ pub fn validate_assets() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
             }
         }
     }
-    if file_exists(MENUS) { check_png(MENUS, 480, 1080, 0, 0, mut errs) }
-    if file_exists(STORY_ART) { check_png(STORY_ART, 480, 270 * STAGES, 0, 0, mut errs) }
+    if g.assets.menus.len() > 0 && file_exists(g.assets.menus) {
+        check_png(g.assets.menus, 480, 1080, 0, 0, mut errs)
+    }
+    if g.assets.story.len() > 0 && file_exists(g.assets.story) {
+        check_png(g.assets.story, 480, 270 * g.stages, 0, 0, mut errs)
+    }
+    if g.assets.portraits.len() > 0 && file_exists(g.assets.portraits) {
+        check_png(g.assets.portraits, 288, 48, 0, 0, mut errs)
+    }
     if errs == 0 {
         std.sys.Stdio.eprintln("validate-assets: PASS")
         return 0
@@ -220,26 +227,26 @@ priv fn put_px(mut img: image.Image, x: i32, y: i32, c: u32) {
     img.pixels[idx + 3] = 255
 }
 
-priv fn cell_reach(r: i32, c: i32) -> i32 {
+priv fn cell_reach(g: Game, r: i32, c: i32) -> i32 {
     if r == 3 {
-        if c == 4 { return move_data(.AirPunch).reach }
-        if c == 5 { return move_data(.AirKick).reach }
-        if c == 6 { return move_data(.Special).reach }
+        if c == 4 { return g.move_info(.AirPunch).reach }
+        if c == 5 { return g.move_info(.AirKick).reach }
+        if c == 6 { return g.move_info(.Special).reach }
         return 0
     }
     match c {
-        4 => move_data(.Jab).reach
-        5 => move_data(.Cross).reach
-        6 => move_data(.Finish).reach
-        7 => move_data(.Kick).reach
+        4 => g.move_info(.Jab).reach
+        5 => g.move_info(.Cross).reach
+        6 => g.move_info(.Finish).reach
+        7 => g.move_info(.Kick).reach
         _ => 0
     }
 }
 
-pub fn write_contact_sheet(out_path: str) -> u8
+pub fn write_contact_sheet(g: Game, out_path: str) -> u8
     needs { std.sys.Fs, std.sys.Stdio }
     fails { image.Error, std.sys.IoError } {
-    let source = image.png_decode(std.sys.Fs.read(CAST)?, image.Caps { max_pixels: 800 * 432 }, .Libpng)?
+    let source = image.png_decode(std.sys.Fs.read(g.assets.cast)?, image.Caps { max_pixels: 800 * 432 }, .Libpng)?
     let w = source.w.to_i32()
     let h = source.h.to_i32()
     let out = image.Image { w: source.w, h: source.h, pixels: Vec.filled<u8>((w * h * 4).to_u64(), 0) }
@@ -265,7 +272,7 @@ pub fn write_contact_sheet(out_path: str) -> u8
                 put_px(mut out, x0, y0 + dy, 0x2e6f78)
                 put_px(mut out, x0 + 79, y0 + dy, 0x2e6f78)
             }
-            let reach = cell_reach(r, c)
+            let reach = cell_reach(g, r, c)
             if reach > 0 {
                 let end_x = std.num.min<i32>(78, 36 + reach)
                 for dx in 36i32..end_x {
@@ -304,18 +311,18 @@ pub fn write_contact_sheet(out_path: str) -> u8
     0
 }
 
-pub fn run_playtest() -> u8 needs { std.sys.Stdio } {
-    let w = fresh()
+pub fn run_playtest(g: Game) -> u8 needs { std.sys.Stdio } {
+    let w = fresh(g)
     let p = Pad {}
-    toggle(mut w, mut p, true)
-    toggle(mut w, mut p, true)
+    toggle(g, mut w, mut p, true)
+    toggle(g, mut w, mut p, true)
     let stage_start: u64 = 0
     for tick in 0u64..16_000u64 {
         if w.mode == .StageClear {
             let elapsed = tick - stage_start
             let secs = elapsed / 60
             std.sys.Stdio.eprintln("stage ${w.stage} cleared: $elapsed ticks (~${secs}s), hp=${w.hero.hp}, score=${w.score}")
-            toggle(mut w, mut p, true)
+            toggle(g, mut w, mut p, true)
             stage_start = tick
             continue
         }
@@ -372,7 +379,7 @@ pub fn run_playtest() -> u8 needs { std.sys.Stdio } {
         } else if dx.abs() <= 55 && dy.abs() <= 16 && tick % 6 == 0 {
             p.pressed = .Kick
         }
-        step(mut w, mut p)
+        step(g, mut w, mut p)
     }
     std.sys.Stdio.eprintln("playtest: FAIL (timeout at stage ${w.stage} wave ${w.wave})")
     1

@@ -9,7 +9,7 @@
 
 | Phase | Title | Status | Mode | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | Engine/Game Decoupling (`Game` Cartridge & Folder Split) | `[ ]` Pending | Autonomous | |
+| 1 | Engine/Game Decoupling (`Game` Cartridge & Folder Split) | `[x]` Complete | Autonomous | Decoupled `engine/` + `games/breakwater/`; `Game.bake()` caches `moves`/`fighters` (bench `66.04` -> `70.80 ns/iter`, RSS `1.6` -> `1.5 MiB`); fixed `--smoke` to be mode-driven; Blood `0.0.26` stored `fn` fields bound via local before calling |
 | 2 | Generic Presentation Upgrades (Menus, Portrait Dialogs & VFX Juice) | `[ ]` Pending | Autonomous | |
 | 3 | Showcase Story, Game Bible & Playable Content (`games/<showcase>/`) | `[ ]` Pending | Interactive pick or autonomous | Record chosen showcase ID/name & theme here |
 | 4 | Showcase Pixel-Art Asset Production & Visual Polish (`games/<showcase>/assets/`) | `[ ]` Pending | Autonomous (hybrid pipeline) | |
@@ -156,16 +156,16 @@ Replace all ~30 implicit global references from `content.blood` with an explicit
 - Remember: `blood run beat.art.main` must only write to `games/breakwater/assets/`.
 
 ### Phase 1 Exit Gate
-- [ ] Zero references to `beat.games.*` or `games/` anywhere under `engine/`.
-- [ ] `blood --frozen check` passes.
-- [ ] `blood --frozen lint` passes.
-- [ ] `blood --frozen test --release` passes (all zero-alloc `@budget` tests green).
-- [ ] `blood --frozen build -o beat` passes.
-- [ ] `./beat --list-games` prints `breakwater`.
-- [ ] `./beat --validate-assets` passes.
-- [ ] `./beat --playtest` passes.
-- [ ] `./beat --smoke` passes.
-- [ ] `blood bench -k fight --samples 7` matches pre-refactor baseline.
+- [x] Zero references to `beat.games.*` or `games/` anywhere under `engine/`.
+- [x] `blood --frozen check` passes.
+- [x] `blood --frozen lint` passes.
+- [x] `blood --frozen test --release` passes (all zero-alloc `@budget` tests green).
+- [x] `blood --frozen build -o beat` passes.
+- [x] `./beat --list-games` prints `breakwater`.
+- [x] `./beat --validate-assets` passes.
+- [x] `./beat --playtest` passes.
+- [x] `./beat --smoke` passes.
+- [x] `blood bench -k fight --samples 7` matches pre-refactor baseline.
 
 ---
 

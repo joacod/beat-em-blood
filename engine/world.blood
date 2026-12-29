@@ -1,4 +1,4 @@
-namespace beat
+namespace beat.engine
 
 pub const WIDTH: i32 = 480
 pub const HEIGHT: i32 = 270
@@ -81,10 +81,10 @@ pub struct World {
 }
 
 /// Keep the lane and shadow at the feet's ground projection throughout the arc.
-pub fn elevation(a: Actor) -> i32 {
-    if a.jump <= TAKEOFF || a.jump >= LANDING { return 0 }
-    let t = a.jump - TAKEOFF
-    JUMP_HEIGHT * t * (2 * HALF_FLIGHT - t) / (HALF_FLIGHT * HALF_FLIGHT)
+pub fn elevation(g: Game, a: Actor) -> i32 {
+    if a.jump <= g.rules.takeoff || a.jump >= g.rules.landing() { return 0 }
+    let t = a.jump - g.rules.takeoff
+    g.rules.jump_height * t * (2 * g.rules.half_flight - t) / (g.rules.half_flight * g.rules.half_flight)
 }
 
 pub fn steer(mut a: Actor, dx: i32, dy: i32, lo: i32, hi: i32) {
@@ -102,10 +102,10 @@ pub fn steer(mut a: Actor, dx: i32, dy: i32, lo: i32, hi: i32) {
     a.pose = next
 }
 
-pub fn walk(mut w: World, p: Pad) {
+pub fn walk(g: Game, mut w: World, p: Pad) {
     let dx: i32 = if p.left == p.right { 0 } else if p.left { -1 } else { 1 }
     let dy: i32 = if p.up == p.down { 0 } else if p.up { -2 } else { 2 }
-    let speed: i32 = if dy == 0 { fighter(w.hero.skin).speed } else { 2 }
+    let speed: i32 = if dy == 0 { g.fighter_info(w.hero.skin).speed } else { 2 }
     steer(mut w.hero, dx * speed, dy, w.camera + 18, w.gate - 18)
 }
 

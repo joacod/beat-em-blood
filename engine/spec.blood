@@ -1,0 +1,205 @@
+namespace beat.engine
+
+@derive(Copy)
+pub struct Move {
+    wind: i32
+    active: i32
+    end: i32
+    reach: i32
+    depth: i32 = 14
+    damage: i32
+    stun: i32
+    force: i32
+    freeze: i32 = 3
+    step: i32 = 0
+    knockdown: bool = false
+    both_sides: bool = false
+    next: Strike = .None
+}
+
+@derive(Copy)
+pub struct Fighter {
+    hp: i32
+    speed: i32
+    attack: Strike
+    rest: i32
+}
+
+@derive(Copy)
+pub struct Spawn {
+    skin: i32 = 0
+    x: i32 = 0
+    y: i32 = 0
+    boss: bool = false
+    hp: i32 = 0
+}
+
+@derive(Copy)
+pub struct Drop {
+    live: bool = false
+    heal: bool = false
+    x: i32 = 0
+    y: i32 = 0
+}
+
+pub struct Encounter {
+    name: str
+    crew: [Spawn; 4]
+    reinforce: [Spawn; 4] = [Spawn {}; 4]
+    has_reinforce: bool = false
+    boss_name: str = ""
+    boss_taunt: str = ""
+    drops: [Drop; 2] = [Drop {}; 2]
+}
+
+pub struct Stage {
+    name: str
+    district: str
+    sky: str
+    road: str
+    waves: i32
+    intro_title: str
+    intro_line: str
+    clear_line: str
+}
+
+pub struct CopyText {
+    district: str
+    intro: str
+    opening_line_1: str
+    opening_line_2: str
+    ending: str
+    defeat: str
+    hero_label: str
+    pause_header: str
+    victory_header: str
+    defeat_header: str
+    title_foe_skin: i32 = 2
+}
+
+@derive(Copy)
+pub struct Palette {
+    cream: u32 = 0xffe5a0
+    gold: u32 = 0xff8616
+    aqua: u32 = 0x05d6c1
+    red: u32 = 0xff1428
+    navy: u32 = 0x020209
+    bar_bg: u32 = 0x190916
+    white: u32 = 0xffffff
+}
+
+@derive(Copy)
+pub struct Rules {
+    takeoff: i32 = 2
+    half_flight: i32 = 16
+    jump_end_pad: i32 = 3
+    jump_height: i32 = 44
+    clearance: i32 = 32
+    max_attackers: i32 = 2
+    down_ticks: i32 = 34
+    wake_invuln: i32 = 26
+    hurt_invuln: i32 = 12
+    special_cost: i32 = 10
+    boss_armor: i32 = 2
+    stage_heal: i32 = 40
+    boss_banner_ticks: i32 = 90
+    heal: i32 = 30
+    bonus: i32 = 500
+}
+
+@inline
+pub fn Rules.landing(r: Rules) -> i32 {
+    r.takeoff + 2 * r.half_flight
+}
+
+@inline
+pub fn Rules.jump_end(r: Rules) -> i32 {
+    r.landing() + r.jump_end_pad
+}
+
+pub struct AssetPaths {
+    cast: str
+    ui_sheet: str
+    menus: str = ""
+    story: str = ""
+    portraits: str = ""
+}
+
+pub struct Game {
+    id: str
+    title: str
+    copy: CopyText
+    palette: Palette
+    rules: Rules
+    assets: AssetPaths
+    stages: i32
+    move_data: fn(Strike) -> Move
+    fighter: fn(i32) -> Fighter
+    stage: fn(i32) -> Stage
+    encounter: fn(i32, i32) -> Encounter
+    moves: [Move; 11] = [Move { wind: 0, active: 0, end: 0, reach: 0, damage: 0, stun: 0, force: 0 }; 11]
+    fighters: [Fighter; 5] = [Fighter { hp: 0, speed: 0, attack: .None, rest: 0 }; 5]
+    baked: bool = false
+}
+
+@inline
+priv fn strike_index(s: Strike) -> u64 {
+    match s {
+        .None => 0
+        .Jab => 1
+        .Cross => 2
+        .Finish => 3
+        .Kick => 4
+        .AirPunch => 5
+        .AirKick => 6
+        .Special => 7
+        .Swing => 8
+        .Slam => 9
+        .Flank => 10
+    }
+}
+
+pub fn Game.bake(move g: Game) -> Game {
+    let mf = g.move_data
+    g.moves[0] = mf(.None)
+    g.moves[1] = mf(.Jab)
+    g.moves[2] = mf(.Cross)
+    g.moves[3] = mf(.Finish)
+    g.moves[4] = mf(.Kick)
+    g.moves[5] = mf(.AirPunch)
+    g.moves[6] = mf(.AirKick)
+    g.moves[7] = mf(.Special)
+    g.moves[8] = mf(.Swing)
+    g.moves[9] = mf(.Slam)
+    g.moves[10] = mf(.Flank)
+    let ff = g.fighter
+    for i in 0i32..5i32 {
+        g.fighters[i.to_u64()] = ff(i)
+    }
+    g.baked = true
+    g
+}
+
+@inline
+pub fn Game.move_info(g: Game, s: Strike) -> Move {
+    if g.baked { return g.moves[strike_index(s)] }
+    let f = g.move_data
+    f(s)
+}
+
+@inline
+pub fn Game.fighter_info(g: Game, skin: i32) -> Fighter {
+    if g.baked && skin >= 0 && skin < 5 { return g.fighters[skin.to_u64()] }
+    let f = g.fighter
+    f(skin)
+}
+
+pub fn Game.stage_info(g: Game, index: i32) -> Stage {
+    let f = g.stage
+    f(index)
+}
+
+pub fn Game.encounter_info(g: Game, stage_index: i32, wave_index: i32) -> Encounter {
+    let f = g.encounter
+    f(stage_index, wave_index)
+}

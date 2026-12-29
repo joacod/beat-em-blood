@@ -1,0 +1,188 @@
+namespace beat.games.breakwater
+
+priv fn move_data(s: beat.engine.Strike) -> beat.engine.Move {
+    let landing = beat.engine.Rules {}.landing()
+    match s {
+        .Jab => beat.engine.Move { wind: 3, active: 3, end: 14, reach: 44, damage: 9, stun: 16, force: 2, step: 4, next: .Cross }
+        .Cross => beat.engine.Move { wind: 4, active: 3, end: 16, reach: 47, damage: 11, stun: 17, force: 3, step: 6, next: .Finish }
+        .Finish => beat.engine.Move { wind: 6, active: 4, end: 25, reach: 52, damage: 19, stun: 25, force: 9, step: 8, freeze: 5, knockdown: true }
+        .Kick => beat.engine.Move { wind: 8, active: 5, end: 29, reach: 58, depth: 19, damage: 23, stun: 24, force: 8, step: 5, freeze: 5, knockdown: true }
+        .AirPunch => beat.engine.Move { wind: 3, active: 10, end: landing, reach: 42, damage: 10, stun: 16, force: 3 }
+        .AirKick => beat.engine.Move { wind: 5, active: 15, end: landing, reach: 51, depth: 17, damage: 16, stun: 20, force: 6, freeze: 4, knockdown: true }
+        .Special => beat.engine.Move { wind: 3, active: 8, end: 26, reach: 64, depth: 26, damage: 22, stun: 24, force: 11, freeze: 5, knockdown: true, both_sides: true }
+        .Swing => beat.engine.Move { wind: 20, active: 4, end: 45, reach: 41, damage: 8, stun: 12, force: 5 }
+        .Slam => beat.engine.Move { wind: 28, active: 6, end: 52, reach: 53, depth: 17, damage: 15, stun: 17, force: 8, freeze: 5, knockdown: true }
+        .Flank => beat.engine.Move { wind: 14, active: 4, end: 32, reach: 44, damage: 7, stun: 12, force: 4, step: 8 }
+        .None => beat.engine.Move { wind: 0, active: 0, end: 0, reach: 0, damage: 0, stun: 0, force: 0 }
+    }
+}
+
+priv fn fighter(skin: i32) -> beat.engine.Fighter {
+    if skin == 4 { beat.engine.Fighter { hp: 140, speed: 2, attack: .Slam, rest: 22 } }
+    else if skin == 3 { beat.engine.Fighter { hp: 28, speed: 3, attack: .Flank, rest: 16 } }
+    else if skin == 2 { beat.engine.Fighter { hp: 76, speed: 1, attack: .Slam, rest: 30 } }
+    else if skin == 1 { beat.engine.Fighter { hp: 36, speed: 2, attack: .Swing, rest: 24 } }
+    else { beat.engine.Fighter { hp: 100, speed: 3, attack: .Jab, rest: 0 } }
+}
+
+priv fn stage(index: i32) -> beat.engine.Stage {
+    if index == 0 {
+        return beat.engine.Stage {
+            name: "THE DOCKS",
+            district: "P I E R   0 7",
+            sky: "games/breakwater/assets/harbor.png",
+            road: "games/breakwater/assets/pier.png",
+            waves: 3,
+            intro_title: "STAGE 1: THE DOCKS",
+            intro_line: "BREAK THE BLOCKADE AT PIER 07.",
+            clear_line: "DOCKS CLEAR. PUSH TO FREIGHT YARD."
+        }
+    }
+    beat.engine.Stage {
+        name: "FREIGHT YARD",
+        district: "B E R T H   1 2",
+        sky: "games/breakwater/assets/yard_sky.png",
+        road: "games/breakwater/assets/yard_road.png",
+        waves: 3,
+        intro_title: "STAGE 2: FREIGHT YARD",
+        intro_line: "THE SYNDICATE HOLDS THE LAST BERTH.",
+        clear_line: "THE HARBOR IS YOURS."
+    }
+}
+
+/// Coordinates are relative to the left edge of each successive 480 px section.
+priv fn encounter(stage_index: i32, wave_index: i32) -> beat.engine.Encounter {
+    if stage_index == 0 {
+        if wave_index == 0 {
+            return beat.engine.Encounter {
+                name: "SOUTH QUAY",
+                crew: [
+                    beat.engine.Spawn { skin: 1, x: 287, y: 222 }, beat.engine.Spawn { skin: 1, x: 410, y: 182 },
+                    beat.engine.Spawn {}, beat.engine.Spawn {}
+                ],
+                drops: [
+                    beat.engine.Drop { live: true, heal: true, x: 192, y: 236 },
+                    beat.engine.Drop { live: true, heal: false, x: 342, y: 180 }
+                ]
+            }
+        }
+        if wave_index == 1 {
+            return beat.engine.Encounter {
+                name: "CONTAINER ROW",
+                crew: [
+                    beat.engine.Spawn { skin: 1, x: 320, y: 228 }, beat.engine.Spawn { skin: 3, x: 420, y: 184 },
+                    beat.engine.Spawn {}, beat.engine.Spawn {}
+                ],
+                reinforce: [
+                    beat.engine.Spawn { skin: 1, x: 444, y: 234 }, beat.engine.Spawn { skin: 2, x: 452, y: 188 },
+                    beat.engine.Spawn {}, beat.engine.Spawn {}
+                ],
+                has_reinforce: true,
+                drops: [
+                    beat.engine.Drop { live: true, heal: true, x: 192, y: 178 },
+                    beat.engine.Drop { live: true, heal: false, x: 342, y: 230 }
+                ]
+            }
+        }
+        return beat.engine.Encounter {
+            name: "GATEHOUSE",
+            crew: [
+                beat.engine.Spawn { skin: 4, x: 390, y: 205, boss: true, hp: 130 },
+                beat.engine.Spawn { skin: 1, x: 310, y: 235 },
+                beat.engine.Spawn {}, beat.engine.Spawn {}
+            ],
+            boss_name: "FOREMAN DRAY",
+            boss_taunt: "NOBODY LEAVES PIER 07!",
+            drops: [
+                beat.engine.Drop { live: true, heal: true, x: 164, y: 184 },
+                beat.engine.Drop {}
+            ]
+        }
+    }
+    if wave_index == 0 {
+        return beat.engine.Encounter {
+            name: "LOADING BAY",
+            crew: [
+                beat.engine.Spawn { skin: 2, x: 356, y: 208 }, beat.engine.Spawn { skin: 3, x: 416, y: 182 },
+                beat.engine.Spawn { skin: 3, x: 432, y: 236 }, beat.engine.Spawn {}
+            ],
+            drops: [
+                beat.engine.Drop { live: true, heal: true, x: 188, y: 234 },
+                beat.engine.Drop { live: true, heal: false, x: 312, y: 184 }
+            ]
+        }
+    }
+    if wave_index == 1 {
+        return beat.engine.Encounter {
+            name: "RAIL SIDING",
+            crew: [
+                beat.engine.Spawn { skin: 1, x: 298, y: 186 }, beat.engine.Spawn { skin: 1, x: 372, y: 236 },
+                beat.engine.Spawn { skin: 2, x: 438, y: 202 }, beat.engine.Spawn {}
+            ],
+            reinforce: [
+                beat.engine.Spawn { skin: 3, x: 446, y: 180 }, beat.engine.Spawn { skin: 2, x: 452, y: 232 },
+                beat.engine.Spawn {}, beat.engine.Spawn {}
+            ],
+            has_reinforce: true,
+            drops: [
+                beat.engine.Drop { live: true, heal: true, x: 188, y: 238 },
+                beat.engine.Drop { live: true, heal: false, x: 350, y: 180 }
+            ]
+        }
+    }
+    beat.engine.Encounter {
+        name: "LAST BERTH",
+        crew: [
+            beat.engine.Spawn { skin: 4, x: 396, y: 204, boss: true, hp: 170 },
+            beat.engine.Spawn { skin: 3, x: 320, y: 180 },
+            beat.engine.Spawn {}, beat.engine.Spawn {}
+        ],
+        boss_name: "BOSS VANE",
+        boss_taunt: "THIS HARBOR BELONGS TO US!",
+        drops: [
+            beat.engine.Drop { live: true, heal: true, x: 164, y: 184 },
+            beat.engine.Drop {}
+        ]
+    }
+}
+
+pub fn game() -> beat.engine.Game {
+    beat.engine.Game {
+        id: "breakwater",
+        title: "BREAKWATER",
+        copy: beat.engine.CopyText {
+            district: "P I E R   0 7",
+            intro: "CLEAR THE PIER BEFORE NIGHTFALL",
+            opening_line_1: "SYNDICATE CREWS LOCKED DOWN THE HARBOR.",
+            opening_line_2: "FIGHT THROUGH PIER 07 TO FREIGHT YARD.",
+            ending: "THE HARBOR IS YOURS",
+            defeat: "THE CREW HOLDS THE PIER",
+            hero_label: "PLAYER 1",
+            pause_header: "PAUSED",
+            victory_header: "HARBOR CLEAR",
+            defeat_header: "KNOCKED OUT",
+            title_foe_skin: 2
+        },
+        palette: beat.engine.Palette {
+            cream: 0xffe5a0,
+            gold: 0xff8616,
+            aqua: 0x05d6c1,
+            red: 0xff1428,
+            navy: 0x020209,
+            bar_bg: 0x190916,
+            white: 0xffffff
+        },
+        rules: beat.engine.Rules {},
+        assets: beat.engine.AssetPaths {
+            cast: "games/breakwater/assets/fighters.png",
+            ui_sheet: "games/breakwater/assets/hud.png",
+            menus: "games/breakwater/assets/menus.png",
+            story: "games/breakwater/assets/story.png"
+        },
+        stages: 2,
+        move_data,
+        fighter,
+        stage,
+        encounter
+    }.bake()
+}
