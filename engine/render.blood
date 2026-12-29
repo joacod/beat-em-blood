@@ -15,6 +15,7 @@ pub struct Screen {
     roads: [Texture; 8] = [empty_tex(480, 270); 8]
     stage_count: u64 = 1
     cast: Texture
+    walk: Option<Texture> = .None
     allies: [Texture; 3] = [empty_tex(0, 0); 3]
     hud: Texture
     menus: Option<Texture> = .None
@@ -59,6 +60,9 @@ pub fn screen(g: Game, move win: ui.Window) -> Screen
         roads[i] = upload(mut win, st.road, 480, 270)?
     }
     let cast = upload(mut win, g.assets.cast, 800, 432, 288, 216)?
+    let walk: Option<Texture> = if g.assets.walk.len() > 0 {
+        .Some(upload(mut win, g.assets.walk, 800, g.walk_height())?)
+    } else { .None }
     let allies = [empty_tex(0, 0); 3]
     for i in 0..g.allies.len() {
         allies[i] = upload(mut win, g.allies[i].sheet, 800, 144)?
@@ -73,10 +77,11 @@ pub fn screen(g: Game, move win: ui.Window) -> Screen
     let portraits: Option<Texture> = if g.assets.portraits.len() > 0 && std.sys.Fs.exists(g.assets.portraits)? {
         .Some(upload(mut win, g.assets.portraits, 288, 48)?)
     } else { .None }
-    Screen { win: move win, skies, roads, stage_count: count, cast, allies, hud, menus, story, portraits }
+    Screen { win: move win, skies, roads, stage_count: count, cast, walk, allies, hud, menus, story, portraits }
 }
 
 pub fn Screen.close(mut s: Screen) needs { ui.WindowHost } {
+    if s.walk is .Some(t) { s.win.release_image(t.id) }
     for t in s.allies {
         if t.h > 0 { s.win.release_image(t.id) }
     }
@@ -185,6 +190,17 @@ pub fn sheet_row(skin: i32, cell: i32, cast_h: i32) -> i32 {
     skin
 }
 
+/// Two rows per fighter, in skin order followed by the playable allies.
+pub fn Game.walk_height(g: Game) -> i32 {
+    144 * (g.fighters.len() + g.allies.len()).to_i32()
+}
+
+pub fn walk_cell(a: Actor, hero_index: u64) -> i32 {
+    let index = if hero_index == 0 { a.skin } else { 4 + hero_index.to_i32() }
+    let nearest = (a.stride + WALK_PIXELS / 2) / WALK_PIXELS
+    index * WALK_FRAMES + nearest % WALK_FRAMES
+}
+
 pub fn actor_alpha(a: Actor) -> f32 {
     if a.pose == .Out {
         if a.age < 12 { return 1.0 }
@@ -221,8 +237,13 @@ priv fn Screen.actor(mut s: Screen, g: Game, a: Actor, camera: i32, show_bar: bo
     let jump_ok = a.skin == 0 && (hero_index > 0 || tex.h >= 288)
     let chosen_idle: IdleArt = if extra && jump_ok { idle_art } else { .Standard }
     let cell = frame(g, a, jump_ok, chosen_idle)
-    let sx = cell % 10 * 80 + (if flip { 80 } else { 0 })
     let row = sheet_row(a.skin, cell, tex.h)
+    if a.pose == .Walk && s.walk is .Some(sheet) {
+        tex = sheet
+        cell = walk_cell(a, hero_index)
+        row = cell / 10
+    }
+    let sx = cell % 10 * 80 + (if flip { 80 } else { 0 })
     let bob: i32 = if a.pose == .Idle && a.age % 52 < 26 { 1 } else { 0 }
     let alpha = actor_alpha(a)
     let tint = actor_tint(g, a, ticks)

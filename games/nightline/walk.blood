@@ -1,0 +1,126 @@
+/// Offline walk cycles for Nightline. Run with blood --frozen run beat.nightline_art.main
+namespace beat.nightline_art
+
+// Landmarks in the two 80x72 walk keys. Use the lit leg from the first
+// key for both limbs, shading the far one so the feet stay distinguishable.
+@derive(Copy)
+priv struct Rig {
+    row: i32
+    hip: i32
+    knee: i32
+    ankle: i32
+    toe: i32 // degrees to level the boot
+}
+
+priv fn pixel(mut out: image.Image, x: i32, y: i32, src: image.Image, sx: i32, sy: i32, far: bool = false) {
+    let from = ((sy * 800 + sx) * 4).to_u64()
+    if src.pixels[from + 3] < 40 { return }
+    let to = ((y * 800 + x) * 4).to_u64()
+    for c in 0u64..3 {
+        let v = src.pixels[from + c]
+        out.pixels[to + c] = if far { (v.to_i32() * 2 / 3).to_u8() } else { v }
+    }
+    out.pixels[to + 3] = src.pixels[from + 3]
+}
+
+// Sample across each bone at the painted width, even with the shin
+// close to horizontal. Overlap the joints to keep the outlines joined.
+priv fn bone(mut out: image.Image, src: image.Image, rig: Rig, x: i32, y: i32, far: bool,
+    ax: i32, ay: i32, bx: i32, by: i32, u: i32, v: i32, end_u: i32, end_v: i32) {
+    let dx = (bx - ax).to_f32()
+    let dy = (by - ay).to_f32()
+    let du = (end_u - u).to_f32()
+    let dv = (end_v - v).to_f32()
+    let len2 = dx * dx + dy * dy
+    let scale = (len2 * (du * du + dv * dv)).sqrt()
+    for py in ay - 5..by + 6 {
+        for px in std.num.min(ax, bx) - 8..std.num.max(ax, bx) + 9 {
+            let rx = (px - ax).to_f32()
+            let ry = (py - ay).to_f32()
+            let t = (rx * dx + ry * dy) / len2
+            let along = std.num.clamp<f32>(t, 0.0, 1.0)
+            let ox = rx - along * dx
+            let oy = ry - along * dy
+            let radius: f32 = if rig.row == 2 { 6.0 } else if v == 51 { 3.8 } else { 4.8 }
+            if ox * ox + oy * oy > radius * radius { continue }
+            let cross = (rx * dy - ry * dx) / scale
+            let sx = u + (t * du + cross * dv).round().to_i32()
+            let sy = v + (t * dv - cross * du).round().to_i32()
+            let edge: i32 = if rig.row == 5 { 38 } else if sy < 48 { 35 } else { 37 }
+            if t < -0.25 || t > 1.2 || sy < rig.hip - 2 || sy > 61 || sx < edge || sx > rig.ankle + 4 { continue }
+            pixel(mut out, x + 36 + px, y + py, src, 80 + sx, rig.row * 72 + sy, far)
+        }
+    }
+}
+
+priv fn leg(mut out: image.Image, src: image.Image, rig: Rig, x: i32, y: i32,
+    phase: i32, rise: i32, far: bool) {
+    // Heel strike, weight transfer, toe off, knee lift, extension.
+    // The supporting ankle travels back exactly three pixels per cell.
+    let foot = [15i32, 12, 9, 6, 3, 0, -3, -6, -9, -12, -15, -16, -15, -12, -8, -3, 3, 9, 13, 16]
+    let lift = [0i32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 7, 9, 10, 9, 7, 5, 3, 1]
+    let knee = [8i32, 8, 8, 7, 6, 5, 4, 2, 0, -2, -4, -4, -2, 1, 4, 7, 10, 12, 12, 10]
+    let bend = [0i32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 4, 4, 4, 3, 2, 1]
+    let i = phase.to_u64()
+    let hip_y = rig.hip - rise
+    let knee_y = 51 - bend[i] - rise / 2
+    let ankle_y = 61 - lift[i]
+    let hip_x: i32 = if far { -2 } else { 2 }
+    bone(mut out, src, rig, x, y, far, hip_x, hip_y, knee[i], knee_y, 38, rig.hip, rig.knee, 51)
+    bone(mut out, src, rig, x, y, far, knee[i], knee_y, foot[i], ankle_y, rig.knee, 51, rig.ankle, 61)
+    // Rotate from heel contact through a flat sole to toe-off.
+    let roll = [-20i32, -8, 0, 0, 0, 0, 0, 0, 0, 0, 5, 20, 31, 38, 35, 23, 8, -5, -15, -20]
+    let angle = (rig.toe + roll[i]).to_f32() * 0.017453293
+    let c = angle.cos()
+    let s = angle.sin()
+    for dy in -8i32..=5 + lift[i] {
+        for dx in -9i32..16 {
+            let sx = rig.ankle + (dx.to_f32() * c + dy.to_f32() * s).round().to_i32()
+            let sy = 61 + (dy.to_f32() * c - dx.to_f32() * s).round().to_i32()
+            if sx < rig.ankle - 4 || sy < 58 || sy > 66 { continue }
+            pixel(mut out, x + 36 + foot[i] + dx, y + ankle_y + dy, src, 80 + sx, rig.row * 72 + sy, far)
+        }
+    }
+}
+
+priv fn cycle(mut out: image.Image, index: i32, src: image.Image, rig: Rig) {
+    let bounce = [0i32, -1, -1, 0, 1, 2, 2, 2, 1, 1]
+    for phase in 0i32..20 {
+        let x = phase % 10 * 80
+        let y = (index * 2 + phase / 10) * 72
+        let rise = bounce[(phase % 10).to_u64()]
+        leg(mut out, src, rig, x, y, (phase + 10) % 20, rise, true)
+        leg(mut out, src, rig, x, y, phase, rise, false)
+        let key: i32 = if phase >= 5 && phase < 15 { 160 } else { 80 }
+        // Bring the hands in toward the belt on the passing poses.
+        let swing = [0i32, 0, 1, 2, 3, 3, 2, 1, 0, 0][(phase % 10).to_u64()]
+        for py in 2i32..(if rig.row == 5 { 54 } else { rig.hip + 2 }) {
+            for px in 1i32..79 {
+                if py >= rig.hip && rig.row == 5 && px > 37 - (py - rig.hip) { continue }
+                let arm = std.num.clamp<i32>(py - 25, 0, 14)
+                let inset = (swing * arm + 7) / 14
+                let reach = if px < 36 { -inset } else { inset }
+                let sample_x = px + reach * std.num.min<i32>(10, (px - 36).abs()) / 10
+                if sample_x < 1 || sample_x >= 79 { continue }
+                pixel(mut out, x + px, y + py - rise, src, key + sample_x, rig.row * 72 + py)
+            }
+        }
+    }
+}
+
+priv fn load(file: str) -> image.Image needs { std.sys.Fs } fails { std.sys.IoError, image.Error } {
+    image.png_decode(std.sys.Fs.read("games/nightline/assets/$file.png")?, image.Caps { max_pixels: 800 * 432 }, .Libpng)?
+}
+
+pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, image.Error } {
+    let out = image.Image { w: 800, h: 1008, pixels: Vec.filled<u8>(800 * 1008 * 4, 0) }
+    let cast = load("fighters")?
+    cycle(mut out, 0, cast, Rig { row: 0, hip: 43, knee: 41, ankle: 45, toe: 25 })
+    cycle(mut out, 1, cast, Rig { row: 1, hip: 45, knee: 41, ankle: 46, toe: 30 })
+    cycle(mut out, 2, cast, Rig { row: 2, hip: 42, knee: 44, ankle: 50, toe: 25 })
+    cycle(mut out, 3, cast, Rig { row: 4, hip: 44, knee: 45, ankle: 46, toe: 0 })
+    cycle(mut out, 4, cast, Rig { row: 5, hip: 41, knee: 44, ankle: 49, toe: 25 })
+    cycle(mut out, 5, load("juno")?, Rig { row: 0, hip: 45, knee: 43, ankle: 48, toe: 19 })
+    cycle(mut out, 6, load("dex")?, Rig { row: 0, hip: 44, knee: 42, ankle: 46, toe: 25 })
+    std.sys.Fs.write("games/nightline/assets/walk.png", image.png_encode(out)?)?
+}

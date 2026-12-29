@@ -145,6 +145,7 @@ pub fn no_dialog(move _: DialogTrigger) -> DialogScene {
 
 pub struct AssetPaths {
     cast: str
+    walk: str = ""
     ui_sheet: str
     menus: str = ""
     story: str = ""

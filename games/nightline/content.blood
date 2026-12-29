@@ -257,6 +257,7 @@ pub fn game() -> beat.engine.Game {
         rules: rules(),
         assets: beat.engine.AssetPaths {
             cast: "games/nightline/assets/fighters.png",
+            walk: "games/nightline/assets/walk.png",
             ui_sheet: "games/nightline/assets/hud.png",
             menus: "games/nightline/assets/menus.png",
             story: "games/nightline/assets/story.png",

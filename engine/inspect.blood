@@ -129,7 +129,7 @@ priv fn check_png(path: str, w: i32, h: i32, alt_h: i32, alt_h2: i32, mut errs: 
     }
 }
 
-priv fn check_cast_padding(cast_path: str, mut errs: i32) needs { std.sys.Fs, std.sys.Stdio } {
+priv fn check_cast_padding(cast_path: str, mut errs: i32, max_h: i32 = 432) needs { std.sys.Fs, std.sys.Stdio } {
     let bytes = std.sys.Fs.read(cast_path) catch {
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("FAIL unreadable $cast_path during padding check")
@@ -137,7 +137,7 @@ priv fn check_cast_padding(cast_path: str, mut errs: i32) needs { std.sys.Fs, st
             return
         }
     }
-    let img = image.png_decode(bytes, image.Caps { max_pixels: 800 * 432 }, .Libpng) catch {
+    let img = image.png_decode(bytes, image.Caps { max_pixels: (800 * max_h).to_u64() }, .Libpng) catch {
         _ => {
             std.sys.Stdio.eprintln("FAIL invalid png $cast_path during padding check")
             errs += 1
@@ -237,6 +237,11 @@ pub fn validate_assets(g: Game) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     let errs: i32 = 0
     check_png(g.assets.cast, 800, 432, 288, 216, mut errs)
     check_cast_padding(g.assets.cast, mut errs)
+    if g.assets.walk.len() > 0 {
+        let h = g.walk_height()
+        check_png(g.assets.walk, 800, h, 0, 0, mut errs)
+        check_cast_padding(g.assets.walk, mut errs, h)
+    }
     if !g.valid_roster() {
         std.sys.Stdio.eprintln("FAIL invalid hero roster. Check names, sheet paths, portrait and stage indices, and limit of three allies.")
         errs += 1

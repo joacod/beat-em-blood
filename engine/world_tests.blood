@@ -1,5 +1,23 @@
 namespace beat.engine
 
+test "walk phase follows grounded displacement after clamping" {
+    let a = Actor { x: 51, y: BACK }
+    steer(mut a, -3, -2, 18, 462)
+    assert a.face == -1 && a.stride == 3
+    steer(mut a, -2, 2, 18, 462)
+    assert a.stride == 5
+    steer(mut a, 0, 2, 18, 462)
+    assert a.stride == 7
+    a.x = 19
+    steer(mut a, -3, 0, 18, 462)
+    assert a.stride == 8
+    steer(mut a, -3, 0, 18, 462)
+    assert a.pose == .Idle && a.stride == 0
+    a.jump = 3
+    steer(mut a, 3, 0, 18, 462)
+    assert a.pose == .Jump && a.stride == 0
+}
+
 test "timer distributes exactly sixty steps across a second" {
     let t = Timer {}
     let ticks: u64 = 0

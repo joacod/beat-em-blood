@@ -6,6 +6,8 @@ pub const BACK: i32 = 168
 pub const FRONT: i32 = 248
 pub const CAPACITY: u64 = 4
 pub const MAX_STAGES: u64 = 8
+pub const WALK_FRAMES: i32 = 20
+pub const WALK_PIXELS: i32 = 3
 
 @derive(Copy)
 pub struct Timer { carry: u64 = 0 }
@@ -64,9 +66,10 @@ pub struct Actor {
     flash: u8 = 0
     pose: Pose = .Idle
     age: i32 = 0
+    stride: i32 = 0
     jump: i32 = 0
     strike: Strike = .None
-    victims: u64 = 0
+    victims: u32 = 0 // One bit per foe slot, leaving room for stride in a 64-byte actor.
     stun: i32 = 0
     push: i32 = 0
     cooldown: i32 = 0
@@ -121,6 +124,8 @@ pub fn elevation(g: Game, a: Actor) -> i32 {
 }
 
 pub fn steer(mut a: Actor, dx: i32, dy: i32, lo: i32, hi: i32) {
+    let x = a.x
+    let y = a.y
     a.x = std.num.clamp(a.x + dx, lo, hi)
     a.y = std.num.clamp(a.y + dy, BACK, FRONT)
     // A flying strike can drift but keeps its original facing and hit mask.
@@ -130,8 +135,15 @@ pub fn steer(mut a: Actor, dx: i32, dy: i32, lo: i32, hi: i32) {
         a.pose = .Jump
         return
     }
-    let next: Pose = if dx == 0 && dy == 0 { .Idle } else { .Walk }
-    if next != a.pose { a.age = 0 }
+    // Match the planted foot to horizontal travel, including on diagonals.
+    // Lane-only steps use depth. Blocked input contributes no movement.
+    let travel = std.num.max((a.x - x).abs(), (a.y - y).abs())
+    let next: Pose = if travel == 0 { .Idle } else { .Walk }
+    if next != a.pose {
+        a.age = 0
+        a.stride = 0
+    }
+    a.stride = (a.stride + travel) % (WALK_FRAMES * WALK_PIXELS)
     a.pose = next
 }
 
@@ -143,5 +155,8 @@ pub fn walk(g: Game, mut w: World, p: Pad) {
 }
 
 pub fn follow(mut w: World) {
-    w.camera = std.num.clamp(w.hero.x - 195, w.camera, w.gate - WIDTH)
+    // Unlocking a gate can expose most of a screen at once. Pan at up
+    // to twice walking speed, easing out over the last few pixels.
+    let target = std.num.clamp(w.hero.x - 195, w.camera, w.gate - WIDTH)
+    w.camera += std.num.min<i32>(6, (target - w.camera + 5) / 6)
 }

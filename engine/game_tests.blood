@@ -1,5 +1,30 @@
 namespace beat.engine
 
+test "clearing a gate pans from the right edge without a camera cut" {
+    let g = fixture_game()
+    let w = fresh(g)
+    w.mode = .Play
+    w.hero.x = WIDTH - 18
+    w.foes = [Actor {}; 4]
+    let p = Pad {}
+    for _ in 0..36 { step(g, mut w, mut p) }
+    assert w.gate == 2 * WIDTH && w.camera == 0
+    let target = w.hero.x - 195
+    for _ in 0..70 {
+        let before = w.camera
+        step(g, mut w, mut p)
+        assert w.camera >= before && w.camera <= before + 6 && w.camera <= target
+    }
+    assert w.camera == target
+    p.right = true
+    for _ in 0..30 {
+        let before = w.camera
+        step(g, mut w, mut p)
+        assert w.camera >= before && w.camera <= before + 6
+    }
+    assert w.wave == 1 && w.foes[0].hp > 0
+}
+
 test "pickup rules preserve unused health and consume coins only once" {
     let g = fixture_game()
     let w = fresh(g)

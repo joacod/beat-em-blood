@@ -114,7 +114,7 @@ priv fn pursue(g: Game, mut a: Actor, hero: Actor, slot: u64, lo: i32, hi: i32, 
     steer(mut a, vx, vy, lo, hi)
 }
 
-pub fn connects(g: Game, a: Actor, target: Actor, bit: u64) -> bool {
+pub fn connects(g: Game, a: Actor, target: Actor, bit: u32) -> bool {
     if a.pose != .Attack || target.hp <= 0 || target.invuln > 0 || target.pose == .Down || target.pose == .Out || (a.victims & bit) != 0 { return false }
     if elevation(g, target) - elevation(g, a) >= g.rules.clearance { return false }
     let m = g.move_info(a.strike)
@@ -222,7 +222,7 @@ pub fn fight(g: Game, mut w: World, p: Pad) {
         if w.foes[i].hp == 0 && w.foes[i].age >= 36 { continue }
         recover(g, mut w.foes[i], w.camera + 18, hi)
         pursue(g, mut w.foes[i], w.hero, i, w.camera + 18, hi, w.camera, mut attackers)
-        let bit = 1u64 << i
+        let bit = 1u32 << i.to_u32()
         if connects(g, w.hero, w.foes[i], bit) {
             let m = g.move_info(w.hero.strike)
             let push_dir = if m.both_sides {

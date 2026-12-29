@@ -12,7 +12,7 @@ Each game exports `pub fn game() -> beat.engine.Game` (defined in [engine/spec.b
 | `copy` | `CopyText` | UI strings: `district`, `intro`, `opening_line_1`, `opening_line_2`, `ending`, `defeat`, `hero_label`, `pause_header`, `victory_header`, `defeat_header`, `title_foe_skin` (default `2`). |
 | `palette` | `Palette` | Hex accent colors: `cream`, `gold`, `aqua`, `red`, `navy`, `bar_bg`, `white`. |
 | `rules` | `Rules` | Timing, jump, aggro, armor, Special, pickup, and recovery tuning (defaults below). |
-| `assets` | `AssetPaths` | `cast`, `ui_sheet`, optional `menus`, `story`, `portraits` (empty string disables), and `extra_hero_frames: bool`. |
+| `assets` | `AssetPaths` | `cast`, `ui_sheet`, optional `walk`, `menus`, `story`, `portraits` (empty string disables), and `extra_hero_frames: bool`. |
 | `allies` | `Vec<Hero>` | Up to three additional playable heroes. Defaults to `[]` for a solo story. |
 | `reselect_each_stage` | `bool` | Offer a choice at every stage with multiple heroes. Defaults to `false` for starts and new unlocks only. |
 | `stages` | `i32` | Stage count between `1` and `MAX_STAGES = 8`. |
@@ -106,6 +106,7 @@ Paths in `AssetPaths` and `Stage` are relative to the repository root (for examp
 | File under `games/<id>/assets/` | Pixels | Layout |
 | --- | --- | --- |
 | `fighters.png` | 800 × 432 | Six rows of ten 80 × 72 cells: hero (`0`), grunt (`1`), heavy (`2`), hero jump/special/extra row (`3`), flanker (`4`), boss (`5`). Legacy 800 × 288 and 800 × 216 sheets still load with fallback poses/rows. |
+| `walk.png` | 800 × `144 * (5 + allies.len())` | Optional. Two rows per fighter in skin order (lead, grunt, heavy, flanker, boss), followed by allies in list order. |
 | Stage `sky` | 720 × 270 | Distant panorama viewed through a scrolling 480-pixel window. |
 | Stage `road` | 480 × 270 | Horizontally repeating street. Leave areas transparent to reveal the panorama. |
 | `hud.png` | 128 × 64 | Bitmap font, fill swatch and pickups. |
@@ -114,6 +115,8 @@ Paths in `AssetPaths` and `Stage` are relative to the repository root (for examp
 | `portraits.png` | 288 × 48 | Optional. Six 48 × 48 portrait cells (`0..5`), each with `>= 1 px` transparent border padding. Omit or leave `AssetPaths.portraits = ""` to disable. |
 
 Draw fighters facing right with the foot anchor at `(36, 67)` in each cell. The engine mirrors them for left-facing poses. Columns `0..9` are: idle, walk A, walk B, wind-up, jab, cross, finisher, kick, hurt, KO/down. On row `3` (hero specials/jumps), columns `0..6` are: takeoff/landing crouch, rise, apex, fall, air punch, air kick, special. When `AssetPaths.extra_hero_frames` is `true`, columns `7..9` provide optional extra hero poses: idle alt (`7`), victory pose (`8`), and title ready stance (`9`); otherwise they fall back cleanly to standard idle (`0`).
+
+Set `AssetPaths.walk` to use a 20-frame walk cycle with the same cells and anchors. Each row covers one step. Move the planted foot back three pixels per frame and switch feet at frames 0 and 10. The cycle repeats after 60 pixels of travel. Leave the path empty to use the original walk A/B poses. To rebuild only Nightline’s `walk.png` from its cast and ally sheets, run `blood --frozen run beat.nightline_art.main`. The joint positions in [walk.blood](../games/nightline/walk.blood) match the current artwork.
 
 The HUD uses 16 columns of 8 × 10 cells indexed by ASCII code minus 32. Draw each 5 × 7 glyph at offset `(1, 1)`. The supplied font covers uppercase `A–Z`, digits `0–9`, space, and `-+!./:,'?()`. At `y = 52`, place a white 10 × 10 swatch at `x = 0`, a 12 × 10 heal pickup at `x = 16`, and a 12 × 10 bonus pickup at `x = 32`.
 
