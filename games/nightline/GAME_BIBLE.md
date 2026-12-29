@@ -68,11 +68,11 @@ All visible text uses uppercase ASCII (`32..95`) to match the `hud.png` bitmap f
 | Role | Skin | Name / Visual silhouette | HP / Speed | Signature move |
 | --- | --- | --- | --- | --- |
 | Hero | `0` | **KAI** — Sleek courier jacket, glowing cyan cuffs & headband | `100` / `3` | Jab/Cross/Finish, Kick, AirPunch/AirKick, Special (`cost: 9`) |
-| Grunt | `1` | **STATIC PUNK** — Cropped bomber jacket, street bat/visor | `34` / `2` | `Swing` (`rest: 23`) |
-| Heavy | `2` | **AMP BRUISER** — Broad shoulder-rigged speaker vest, heavy boots | `72` / `1` | `Slam` (`rest: 29`) |
-| Flanker | `3` | **SKATE RUNNER** — Lean profile, neon roller-blades & visor | `26` / `3` | `Flank` (`rest: 16`) |
-| Stage 1 Boss | `4` | **CONDUCTOR VOLT** — Armored transit coat, arc baton | `135` / `2` | `Slam` (`rest: 21`), boss armor & Phase 2 |
-| Final Boss | `4` | **DJ KILOWATT** — Tall coat, pulsing sound-deck gauntlets | `175` / `2` | `Slam` (`rest: 21`), boss armor & Phase 2 |
+| Grunt | `1` | **STATIC PUNK** — Pink mohawk, magenta visor and torn burgundy biker jacket | `34` / `2` | `Swing` (`rest: 23`) |
+| Heavy | `2` | **AMP BRUISER** — Broad speaker vest, gold gauntlets and heavy boots | `72` / `1` | `Slam` (`rest: 29`) |
+| Flanker | `3` | **SKATE RUNNER** — Teal hoodie, lime scarf, glowing visor and inline skates | `26` / `3` | `Flank` (`rest: 16`) |
+| Stage 1 Boss | `4` | **CONDUCTOR VOLT** — Armored indigo trench coat, gold visor and electric gauntlets | `135` / `2` | `Slam` (`rest: 21`), boss armor & Phase 2 |
+| Final Boss | `4` | **DJ KILOWATT** — Shares Volt’s combat sprite with gold and magenta equalizer trim | `175` / `2` | `Slam` (`rest: 21`), boss armor & Phase 2 |
 
 ### Combat & Rule Tuning (`content.blood`)
 
@@ -103,7 +103,7 @@ All visible text uses uppercase ASCII (`32..95`) to match the `hud.png` bitmap f
 
 All 9 custom sheets live in `games/nightline/assets/`:
 - `fighters.png` (`800×432`, 6×10 cells of `80×72`, anchor `(36, 67)`, `extra_hero_frames: true`)
-- `hud.png` (`128×64`, ASCII 32–95 font + solid swatch + energy-drink heal pickup + golden arcade token bonus pickup)
+- `hud.png` (`128×64`, ASCII 32–95 font + solid swatch + Cyber Med-Kit heal pickup + Golden Arcade Cyber-Coin bonus pickup)
 - `line9_sky.png` (`720×270`) & `line9_road.png` (`480×270`, seamless horizontal tile)
 - `arcade_sky.png` (`720×270`) & `arcade_road.png` (`480×270`, seamless horizontal tile)
 - `menus.png` (`480×1080`, 4 stacked `480×270` background panels with layered live UI safe zones):
@@ -112,7 +112,7 @@ All 9 custom sheets live in `games/nightline/assets/`:
   - **Victory (row 2, `y = 540..810`):** keep center/lower card `x = 96..384, y = 96..210` clear for live score & end menu.
   - **Defeat (row 3, `y = 810..1080`):** keep center/lower card `x = 96..384, y = 96..210` clear for live score & end menu.
 - `story.png` (`480×540`, 2 stacked `480×270` panels):
-  - **Panel 0 (`y = 0..270`):** Blacked-out Line 9 subway opening scene; keep bottom band `y = 186..254` dark/calm behind the dialog box.
+  - **Panel 0 (`y = 0..270`):** Kai wears his midnight courier jacket and cyan forearm wraps as he faces the sparking Line 9 breaker. Keep the bottom band `y = 186..254` dark behind the dialog box.
   - **Panel 1 (`y = 270..540`):** Restored Neon Arcade skyline / rooftop deck; keep bottom band `y = 186..254` dark/calm behind the dialog box.
 - `portraits.png` (`288×48`, 6 cells of `48×48`, `>= 1 px` transparent border padding; see Section 3 mapping).
 
