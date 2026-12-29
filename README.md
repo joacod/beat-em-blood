@@ -2,7 +2,9 @@
 
 A native beat ’em up engine for Apple Silicon Macs, written in [Blood](https://blood-lang.org/). It includes **Breakwater** (the default two-stage waterfront game) and **Nightline** (a midnight-neon showcase demo launched with `./beat --demo`).
 
-![Breakwater gameplay at the docks](docs/breakwater.png)
+| Breakwater · Procedural placeholder art | Nightline · Custom pixel art |
+| :---: | :---: |
+| [![Breakwater gameplay at the docks](docs/breakwater.png)](docs/breakwater.png) | [![Kai fighting on Nightline’s neon arcade rooftop](docs/nightline.png)](docs/nightline.png) |
 
 ## Play
 
