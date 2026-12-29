@@ -1,0 +1,47 @@
+namespace beat
+
+priv fn dummy(w: i32, h: i32) -> Texture {
+    Texture { id: ui.ImageId.none(), w, h }
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn draw_frame(mut s: Screen, w: World) {
+    s.draw(w)
+}
+
+test "frame batches reuse memory and menu sheets replace generated lettering" {
+    let s = Screen {
+        win: ui.Window.headless(ui.tokens.Theme.Dark), sky: dummy(720, 270),
+        cast: dummy(800, 216), hud: dummy(128, 64), road: dummy(480, 270)
+    }
+    s.resize(1200.0, 540.0)
+    assert s.bounds.x == 120.0 && s.bounds.y == 0.0 && s.scale == 2.0
+    s.win.core.fb.images.reserve(384)
+    let w = fresh()
+    draw_frame(mut s, w)
+    assert s.win.core.fb.images.len() > 50
+    w.mode = .Play
+    w.chain = 4
+    w.score = 2500
+    draw_frame(mut s, w)
+    let count = s.win.core.fb.images.len()
+    s.menus = .Some(dummy(480, 1080))
+    w.mode = .Won
+    draw_frame(mut s, w)
+    assert s.win.core.fb.images.len() == count + 1
+    w.mode = .Title
+    draw_frame(mut s, w)
+    assert s.win.core.fb.images.len() == 3
+}
+
+test "animation selects windup, strike, recovery and knockout cells" {
+    let a = Actor {}
+    begin(mut a, .Kick)
+    assert frame(a) == 3
+    a.age = move_data(.Kick).wind
+    assert frame(a) == 7
+    a.age = move_data(.Kick).end - 1
+    assert frame(a) == 0
+    a.pose = .Out
+    assert frame(a) == 9
+}

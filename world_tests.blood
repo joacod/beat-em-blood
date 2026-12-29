@@ -1,0 +1,24 @@
+namespace beat
+
+test "timer distributes exactly sixty steps across a second" {
+    let t = Timer {}
+    let ticks: u64 = 0
+    for _ in 0..1000 { ticks += t.advance(1_000_000) }
+    assert ticks == 60 && t.carry == 0
+    assert t.advance(500_000_000) == 6
+    assert t.advance(0) == 0
+}
+
+test "belt movement and camera stay within the unlocked encounter" {
+    let w = World { gate: 960 }
+    for _ in 0..600 {
+        walk(mut w, Pad { up: true, right: true })
+        follow(mut w)
+    }
+    assert w.hero.x == 942 && w.hero.y == BACK && w.camera == 480
+    for _ in 0..300 {
+        walk(mut w, Pad { down: true, left: true })
+        follow(mut w)
+    }
+    assert w.hero.x == 498 && w.hero.y == FRONT && w.hero.face == -1
+}

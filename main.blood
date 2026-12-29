@@ -1,0 +1,134 @@
+namespace beat
+
+pub fn key(mut p: Pad, ev: ui.engine.HostEvent) {
+    let down = ev.kind != ui.engine.EV_KEY_UP
+    let text = ev.kind == ui.engine.EV_TEXT || ev.kind == ui.engine.EV_COMMIT
+    if !text && ev.kind != ui.engine.EV_KEY && down { return }
+    if down && (ev.mods & (ui.engine.MOD_REPEAT | 13)) != 0 { return }
+    let ch = if text { ev.b } else { ev.a }
+    if ch == ui.engine.HOST_KEY_LEFT || ch == 97 || ch == 65 { p.left = down }
+    if ch == ui.engine.HOST_KEY_RIGHT || ch == 100 || ch == 68 { p.right = down }
+    if ch == ui.engine.HOST_KEY_UP || ch == 119 || ch == 87 { p.up = down }
+    if ch == ui.engine.HOST_KEY_DOWN || ch == 115 || ch == 83 { p.down = down }
+    if down && (ch == 106 || ch == 74) { p.pressed = .Jab }
+    if down && (ch == 107 || ch == 75) { p.pressed = .Kick }
+}
+
+priv fn snapshot(mut s: Screen) -> u8 needs { ui.WindowHost, std.sys.Fs }
+    fails { image.Error, std.sys.IoError } {
+    let _ = s.win.flush_offscreen(b"", .Paint, false)
+    let size = s.win.pixel_size()
+    let n = size.byte_len()
+    if n == 0 { return 3 }
+    let pixels = Vec.filled<u8>(n, 0)
+    let got = s.win.read_pixels(mut pixels.items.slice_mut(0, n))
+    if got != n { return 4 }
+    for i in 0..(n / 4) {
+        let j = i * 4
+        let blue = pixels[j]
+        pixels[j] = pixels[j + 2]
+        pixels[j + 2] = blue
+    }
+    let shot = image.Image { w: size.w, h: size.h, pixels: move pixels }
+    std.sys.Fs.write("preview.png", image.png_encode(shot)?)?
+    0
+}
+
+pub fn route(mut w: World, mut pad: Pad, ev: ui.engine.HostEvent) {
+    if ev.kind == ui.engine.EV_BLUR {
+        if w.mode == .Play { toggle(mut w, mut pad, false) }
+        pad = Pad {}
+    } else if ev.kind == ui.engine.EV_KEY && (ev.mods & ui.engine.MOD_REPEAT) == 0 &&
+        (ev.a == ui.engine.HOST_KEY_ENTER || ev.a == ui.engine.HOST_KEY_ESCAPE) {
+        toggle(mut w, mut pad, ev.a == ui.engine.HOST_KEY_ENTER)
+    } else if w.mode == .Play {
+        key(mut pad, ev)
+    }
+}
+
+priv fn play(mut s: Screen, mut w: World, smoke: bool) -> u8 needs { ui.WindowHost, std.sys.Clock, std.sys.Stdio } {
+    let events: [ui.engine.HostEvent; 128] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }; 128]
+    let last = std.sys.Clock.now()
+    let started = last
+    let frames: u64 = 0
+    let submitted: u64 = 0
+    let timer = Timer {}
+    let pad = Pad {}
+    let dirty = true
+    loop {
+        if dirty {
+            s.draw(w)
+            let _ = s.win.flush(b"", .Paint, w.mode == .Play)
+            dirty = false
+            if smoke {
+                if frames == 0 {
+                    let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ENTER, 0)
+                    let _ = s.win.post_event(ui.engine.EV_TEXT, 0, 0, 100)
+                }
+                if frames == 27 { let _ = s.win.post_event(ui.engine.EV_KEY_UP, 0, 100, 0) }
+                if frames >= 27 && frames % 10 == 7 { let _ = s.win.post_event(ui.engine.EV_TEXT, 0, 0, 107) }
+                frames += 1
+            }
+        }
+        let wait = (1_000_000_000 - timer.carry + 59_999_999) / 60_000_000
+        let count = s.win.poll(if w.mode == .Play { wait } else { 250 }, mut events)
+        if smoke && std.sys.Clock.now() - started >= 3_000_000_000 {
+            std.sys.Stdio.eprintln("3s smoke   $frames frame submissions   $submitted scheduled ticks   ${w.score} points")
+            return if w.score > 0 && submitted > 120 { 0 } else { 5 }
+        }
+        for i in 0..count {
+            let ev = events[i]
+            if ev.kind == ui.engine.EV_QUIT { return if smoke { 5 } else { 0 } }
+            if ev.kind == ui.engine.EV_RESIZE {
+                s.resize(ev.a.to_f32() / 16.0, ev.b.to_f32() / 16.0)
+                dirty = true
+            }
+            let before = w.mode
+            route(mut w, mut pad, ev)
+            if w.mode != before {
+                timer = Timer {}
+                last = std.sys.Clock.now()
+                dirty = true
+            }
+        }
+        if w.mode != .Play { continue }
+        let now = std.sys.Clock.now()
+        let due = timer.advance(now - last)
+        last = now
+        submitted += due
+        for _ in 0..due {
+            step(mut w, mut pad)
+            dirty = true
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Env }
+    fails { image.Error, std.sys.IoError, AssetError } {
+    provide { ui.WindowHost } {
+        let title = std.os.args().contains("--title")
+        let capture = std.os.args().contains("--snapshot")
+        let mode: ui.SurfaceMode = if capture { .Headless } else { .Standard { min_w_pt: 480.0, min_h_pt: 270.0 } }
+        let win = ui.Window.open(960.0, 540.0, TITLE, ui.tokens.Theme.Dark, mode)
+        if !win.is_open() {
+            std.sys.Stdio.eprintln("Cannot open a native rendering surface")
+            return 2
+        }
+        let s = screen(move win)?
+        defer s.close()
+        s.resize(960.0, 540.0)
+        let w = fresh()
+        if capture {
+            if !title {
+                w.mode = .Play
+                let pad = Pad { right: true }
+                for _ in 0..27 { step(mut w, mut pad) }
+                pad.pressed = .Kick
+                for _ in 0..10 { step(mut w, mut pad) }
+            }
+            s.draw(w)
+            return snapshot(mut s)?
+        }
+        play(mut s, mut w, std.os.args().contains("--smoke"))
+    }
+}

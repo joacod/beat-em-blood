@@ -1,0 +1,134 @@
+namespace beat
+
+pub fn begin(mut a: Actor, s: Strike) {
+    a.pose = .Attack
+    a.strike = s
+    a.age = 0
+    a.victims = 0
+}
+
+priv fn recover(mut a: Actor, lo: i32, hi: i32) {
+    a.age = std.num.min<i32>(a.age + 1, 600_000)
+    if a.cooldown > 0 { a.cooldown -= 1 }
+    if a.push != 0 {
+        a.x = std.num.clamp(a.x + a.push, lo, hi)
+        a.push += if a.push < 0 { 1 } else { -1 }
+    }
+    if a.stun > 0 { a.stun -= 1 }
+    if (a.pose == .Hurt && a.stun == 0) || (a.pose == .Attack && a.age >= move_data(a.strike).end) {
+        a.pose = .Idle
+        a.age = 0
+        a.strike = .None
+    }
+}
+
+priv fn control(mut w: World, p: Pad) {
+    if w.hero.hp == 0 || w.hero.stun > 0 { return }
+    let busy = w.hero.pose == .Attack
+    let m = move_data(w.hero.strike)
+    let cancel = busy && m.next != .None && w.hero.age >= m.wind + m.active + 2
+    if w.buffer > 0 && (!busy || cancel) {
+        if !busy && p.left != p.right { w.hero.face = if p.left { -1 } else { 1 } }
+        let s = if cancel && w.queued == .Jab { m.next } else { w.queued }
+        begin(mut w.hero, s)
+        w.buffer = 0
+    } else if !busy {
+        walk(mut w, p)
+    }
+}
+
+priv fn pursue(mut a: Actor, hero: Actor, slot: u64, lo: i32, hi: i32) {
+    if a.hp == 0 || a.stun > 0 || a.pose == .Attack { return }
+    let data = fighter(a.skin)
+    let dx = hero.x - a.x
+    let dy = hero.y - a.y
+    let range = move_data(data.attack).reach - 9
+    a.face = if dx < 0 { -1 } else { 1 }
+    if dx.abs() <= range && dy.abs() <= 9 && a.cooldown == 0 {
+        begin(mut a, data.attack)
+        a.cooldown = move_data(data.attack).end + data.rest + slot.to_i32() * 5
+        return
+    }
+    let offset: i32 = if slot == 0 { 0 } else if slot == 1 { -8 } else { 8 }
+    let distance = range - slot.to_i32() * 4
+    let vx = if dx.abs() > distance { a.face * data.speed } else { 0i32 }
+    let vy = std.num.clamp<i32>(dy + offset, -1, 1)
+    steer(mut a, vx, vy, lo, hi)
+}
+
+pub fn connects(a: Actor, target: Actor, bit: u64) -> bool {
+    if a.pose != .Attack || target.hp <= 0 || (a.victims & bit) != 0 { return false }
+    let m = move_data(a.strike)
+    let x = (target.x - a.x) * a.face
+    a.age >= m.wind && a.age < m.wind + m.active &&
+        x >= -5 && x <= m.reach && (target.y - a.y).abs() <= m.depth
+}
+
+priv fn damage(mut target: Actor, m: Move, face: i32) {
+    target.hp = std.num.max<i32>(0, target.hp - m.damage)
+    target.pose = if target.hp == 0 { .Out } else { .Hurt }
+    target.age = 0
+    target.stun = m.stun
+    target.push = face * m.force
+    target.strike = .None
+}
+
+priv fn impact(mut w: World, x: i32, y: i32, freeze: i32) {
+    w.spark_x = x
+    w.spark_y = y - 32
+    w.spark = 6
+    w.stop = std.num.max(w.stop, freeze)
+}
+
+priv fn lunge(mut a: Actor, lo: i32, hi: i32) {
+    if a.pose != .Attack { return }
+    let m = move_data(a.strike)
+    if a.age == m.wind { a.x = std.num.clamp(a.x + a.face * m.step, lo, hi) }
+}
+
+/// Resolve player contacts first. A confirmed hit can interrupt an enemy wind-up.
+pub fn fight(mut w: World, p: Pad) {
+    if p.pressed != .None {
+        w.buffer = 12
+        w.queued = p.pressed
+    }
+    if w.stop > 0 {
+        w.stop -= 1
+        return
+    }
+    w.ticks += 1
+    if w.grace > 0 {
+        w.grace -= 1
+        if w.grace == 0 { w.chain = 0 }
+    }
+    if w.spark > 0 { w.spark -= 1 }
+    let lo = w.camera + 18
+    let hi = w.gate - 18
+    recover(mut w.hero, lo, hi)
+    control(mut w, p)
+    if w.buffer > 0 { w.buffer -= 1 }
+    lunge(mut w.hero, lo, hi)
+    follow(mut w)
+    for i in 0..CAPACITY {
+        if w.foes[i].hp == 0 && w.foes[i].age >= 36 { continue }
+        recover(mut w.foes[i], w.camera + 18, hi)
+        pursue(mut w.foes[i], w.hero, i, w.camera + 18, hi)
+        let bit = 1u64 << i
+        if connects(w.hero, w.foes[i], bit) {
+            let m = move_data(w.hero.strike)
+            w.hero.victims |= bit
+            damage(mut w.foes[i], m, w.hero.face)
+            w.chain += 1
+            w.grace = 46
+            w.score += if w.foes[i].hp == 0 { 250 } else { 50 }
+            impact(mut w, w.foes[i].x, w.foes[i].y, m.freeze)
+        }
+        if w.hero.stun == 0 && connects(w.foes[i], w.hero, 1) {
+            let m = move_data(w.foes[i].strike)
+            w.foes[i].victims = 1
+            damage(mut w.hero, m, w.foes[i].face)
+            w.chain = 0
+            impact(mut w, w.hero.x, w.hero.y, m.freeze)
+        }
+    }
+}

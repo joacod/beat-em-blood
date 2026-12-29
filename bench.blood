@@ -1,0 +1,25 @@
+namespace beat
+
+/// One sample is one fixed tick. Repeat a 120-tick encounter to include contact,
+/// recovery and movement without spending the benchmark in an end screen.
+pub fn bench_fight(mut b: std.perf.Bencher) -> u64 {
+    let w = fresh()
+    let pad = Pad {}
+    let index: u64 = 0
+    let total: u64 = 0
+    while b.step() {
+        if index % 120 == 0 {
+            w = fresh()
+            w.mode = .Play
+            for i in 0..CAPACITY {
+                w.foes[i] = Actor { x: 135 + i.to_i32() * 37, y: 198 + i.to_i32() * 5,
+                    skin: 2, hp: fighter(2).hp, face: -1 }
+            }
+        }
+        if index % 12 == 0 { pad.pressed = .Jab }
+        step(mut w, mut pad)
+        total += w.score.to_u64() + w.hero.hp.to_u64() + w.ticks
+        index += 1
+    }
+    total
+}

@@ -1,0 +1,256 @@
+/// Offline placeholder art. Run only when rebuilding the sample pack.
+namespace beat.art
+
+priv fn sheet(w: i32, h: i32) -> image.Image {
+    image.Image { w: w.to_u32(), h: h.to_u32(), pixels: Vec.filled<u8>((w * h * 4).to_u64(), 0) }
+}
+
+priv fn box(mut s: image.Image, x: i32, y: i32, w: i32, h: i32, c: u32) {
+    let r = (c >> 16).to_u8()
+    let g = ((c >> 8) & 255).to_u8()
+    let b = (c & 255).to_u8()
+    let top = std.num.max<i32>(0, y)
+    let left = std.num.max<i32>(0, x)
+    let bottom = std.num.min(s.h.to_i32(), y + h)
+    let right = std.num.min(s.w.to_i32(), x + w)
+    if left >= right || top >= bottom { return }
+    for row in top..bottom {
+        let at = ((row * s.w.to_i32() + left) * 4).to_u64()
+        for _ in left..right {
+            s.pixels[at] = r
+            s.pixels[at + 1] = g
+            s.pixels[at + 2] = b
+            s.pixels[at + 3] = 255
+            at += 4
+        }
+    }
+}
+
+priv fn line(mut s: image.Image, x: i32, y: i32, dx: i32, dy: i32, size: i32, c: u32) {
+    let n = std.num.max<i32>(1, std.num.max(dx.abs(), dy.abs()))
+    for i in 0..=n {
+        box(mut s, x + dx * i / n - size / 2, y + dy * i / n - size / 2, size, size, c)
+    }
+}
+
+priv const INK: u32 = 0x15112a
+priv const LIGHT: u32 = 0xffefbb
+
+priv fn limb(mut s: image.Image, x: i32, y: i32, dx: i32, dy: i32, c: u32) {
+    line(mut s, x, y, dx, dy, 10, INK)
+    line(mut s, x, y, dx, dy, 7, c)
+}
+
+priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
+    let x = frame * 80 + 36
+    let y = row * 72 + 67
+    let coat: u32 = if row == 0 { 0x18dbd2 } else if row == 1 { 0xff4857 } else { 0xb483ff }
+    let dark: u32 = if row == 0 { 0x16788c } else if row == 1 { 0x9d2a52 } else { 0x6238a3 }
+    let skin: u32 = if row == 2 { 0xcf7959 } else { 0xffad76 }
+    let pants: u32 = 0x353051
+    if frame == 9 {
+        box(mut s, x - 24, y - 10, 54, 11, INK)
+        box(mut s, x - 17, y - 9, 20, 7, coat)
+        box(mut s, x - 22, y - 8, 7, 5, skin)
+        box(mut s, x + 6, y - 8, 19, 4, pants)
+        return
+    }
+    let lean: i32 = if frame == 8 { -9 } else if frame == 3 { -4 } else if frame >= 4 && frame < 7 { 6 } else { 1 }
+    let dip: i32 = if frame == 3 { 5 } else if frame == 2 || frame == 8 { 3 } else { 0 }
+    let stride: i32 = if frame == 1 { 14 } else if frame == 2 { 4 } else { 10 }
+    let hip = y - 21 + dip
+    let chest = y - 38 + dip
+    let cx = x + lean
+    for i in 0i32..2i32 {
+        let kick = i == 1 && frame == 7
+        let fx = if kick { x + 32 } else if i == 0 { x - stride } else { x + stride }
+        let fy = if kick { y - 34 } else { y - 5 }
+        let knee = if kick { x + 17 } else { (x + fx) / 2 + 3 }
+        let ky = if kick { y - 29 } else { y - 14 }
+        limb(mut s, x, hip, knee - x, ky - hip, pants)
+        limb(mut s, knee, ky, fx - knee, fy - ky, pants)
+        box(mut s, fx - 5, fy - 2, 14, 7, INK)
+        box(mut s, fx - 3, fy + 1, 11, 2, LIGHT)
+        box(mut s, fx - 3, fy - 3, 6, 3, coat)
+    }
+    let wide: i32 = if row == 2 { 4 } else { 0 }
+    line(mut s, x, hip - 3, lean, -13, 20 + wide, INK)
+    line(mut s, x, hip - 4, lean, -12, 16 + wide, dark)
+    box(mut s, cx - 8 - wide / 2, chest - 6, 16 + wide, 11, coat)
+    box(mut s, cx + 2, chest - 4, 4, 15, INK)
+    box(mut s, x - 6, hip - 2, 13, 2, LIGHT)
+    let hx = cx + 2
+    box(mut s, hx - 8, chest - 19, 16, 16, INK)
+    box(mut s, hx - 4, chest - 16, 10, 11, skin)
+    box(mut s, hx - 7, chest - 18, 14, 5, INK)
+    box(mut s, hx - 9, chest - 17, 7, 8, INK)
+    box(mut s, hx + 2, chest - 12, 5, 2, INK)
+    box(mut s, hx + 4, chest - 12, 2, 1, LIGHT)
+    if row == 0 {
+        box(mut s, hx - 8, chest - 15, 15, 2, 0xffc446)
+        line(mut s, hx - 8, chest - 14, -9, 4 + dip, 2, 0xffab32)
+    } else if row == 1 {
+        box(mut s, hx - 5, chest - 23, 7, 8, coat)
+        box(mut s, hx - 3, chest - 23, 5, 2, LIGHT)
+    } else {
+        box(mut s, hx - 6, chest - 13, 13, 4, INK)
+        box(mut s, hx, chest - 13, 6, 1, coat)
+    }
+    for i in 0i32..2i32 {
+        let jab = (frame == 4 && i == 0) || (frame == 5 && i == 1) || (frame == 6 && i == 1)
+        let sx = if i == 0 { cx + 6 } else { cx - 7 - wide / 2 }
+        let hand = if jab { x + 35 } else if i == 0 { cx + 16 } else { cx + 3 }
+        let hy = if jab && frame == 6 { chest - 17 } else if jab { chest - 2 } else if frame == 8 { chest + 13 } else { chest - 3 + i * 4 }
+        let ex = if jab { (hand + sx) / 2 } else { sx + 3 }
+        let ey = if jab { (hy + chest) / 2 } else { chest + 8 }
+        limb(mut s, sx, chest, ex - sx, ey - chest, dark)
+        limb(mut s, ex, ey, hand - ex, hy - ey, if jab { LIGHT } else { coat })
+        box(mut s, hand - 4, hy - 5, 10, 10, INK)
+        box(mut s, hand - 3, hy - 4, 8, 7, skin)
+        box(mut s, hand - 2, hy - 4, 6, 2, LIGHT)
+    }
+}
+
+priv fn cast_sheet() -> image.Image {
+    let s = sheet(800, 216)
+    for r in 0i32..3i32 {
+        for c in 0i32..10i32 { sprite(mut s, r, c) }
+    }
+    move s
+}
+
+priv fn sky() -> image.Image {
+    let s = sheet(720, 270)
+    for i in 0i32..135i32 {
+        let k = (i / 3).to_u32()
+        box(mut s, 0, i, 720, 1, ((68 + k * 4) << 16) | ((40 + k * 2) << 8) | (112 + k))
+    }
+    for i in -40i32..=40i32 {
+        let radius: i32 = 0
+        while radius * radius + i * i < 1600 { radius += 1 }
+        if i < 4 || i % 6 < 4 {
+            box(mut s, 328 - radius, 81 + i, radius * 2, 1, if i < 0 { 0xffeb94 } else { 0xffad65 })
+        }
+    }
+    for i in 0i32..28i32 {
+        box(mut s, i * 109 % 710, 23 + i * 37 % 84, 12 + i * 47 % 78, 2, 0xe36996)
+    }
+    for i in 0i32..46i32 {
+        let x = i * 17
+        let y = 75 + (i * 73 % 38)
+        box(mut s, x, y, 15 + i % 9, 65, 0x603c7a)
+        box(mut s, x + 3, y - 8, 3, 8, 0x603c7a)
+        for j in 0i32..5i32 { box(mut s, x + 3, y + 4 + j * 5, 7, 1, 0xe88493) }
+    }
+    for i in 0i32..4i32 {
+        let x = 56 + i * 178
+        let c: u32 = 0x302755
+        line(mut s, x, 127, 16, -61, 5, c)
+        line(mut s, x + 35, 127, -17, -61, 5, c)
+        line(mut s, x - 10, 73, 94, -25, 5, c)
+        line(mut s, x - 10, 70, 31, -25, 2, c)
+        line(mut s, x + 21, 45, 58, 5, 2, c)
+        line(mut s, x + 21, 45, 0, 23, 2, c)
+        box(mut s, x + 77, 52, 1, 32, c)
+        box(mut s, x + 75, 82, 5, 4, c)
+        box(mut s, x + 18, 43, 4, 2, 0xff6e65)
+        box(mut s, x + 7, 62, 18, 10, c)
+        box(mut s, x + 15, 64, 8, 3, 0xffab70)
+    }
+    box(mut s, 0, 121, 720, 149, 0x342956)
+    box(mut s, 0, 127, 720, 35, 0x604885)
+    for i in 0i32..200i32 {
+        box(mut s, i * 113 % 720, 127 + i * 7 % 32, 6 + i % 16, 1, if i % 3 == 0 { 0xff9575 } else { 0x9a5b92 })
+    }
+    move s
+}
+
+priv fn pier() -> image.Image {
+    let s = sheet(480, 270)
+    box(mut s, 0, 155, 480, 115, 0x37334f)
+    box(mut s, 0, 157, 480, 6, 0x6f536d)
+    box(mut s, 0, 137, 480, 3, INK)
+    box(mut s, 0, 146, 480, 2, INK)
+    for i in 0i32..12i32 {
+        box(mut s, i * 40, 135, 4, 21, INK)
+        box(mut s, i * 40, 135, 4, 2, 0xffb766)
+    }
+    for i in 0i32..3i32 {
+        let x = if i == 0 { 9 } else { 98 }
+        let y = if i == 2 { 84 } else { 121 }
+        let c: u32 = if i == 1 { 0x155370 } else { 0x953b58 }
+        box(mut s, x, y, 89, 37, INK)
+        box(mut s, x + 2, y + 2, 85, 32, c)
+        box(mut s, x, y, 89, 2, 0xff9676)
+        for j in 0i32..13i32 {
+            box(mut s, x + j * 6 + 5, y + 5, 2, 26, 0x372548)
+        }
+        for j in 0i32..3i32 {
+            line(mut s, x + 49 + j * 8, y + 12, 6, 6, 3, LIGHT)
+            line(mut s, x + 49 + j * 8, y + 24, 6, -6, 3, LIGHT)
+        }
+    }
+    for i in 0i32..2i32 {
+        let x = 38 + i * 383
+        box(mut s, x, 60, 5, 102, INK)
+        box(mut s, x - 2, 135, 10, 27, INK)
+        line(mut s, x + 2, 63, 13, -12, 4, INK)
+        box(mut s, x + 14, 49, 24, 6, INK)
+        box(mut s, x + 17, 54, 19, 3, LIGHT)
+        box(mut s, x + 20, 57, 12, 2, 0xff9980)
+    }
+    for i in 0i32..6i32 {
+        let x = i * 80
+        line(mut s, x + 40, 165, (i - 3) * 14, 105, 2, 0x29263f)
+        box(mut s, x + 4, 172, 59, 2, 0xb2726c)
+        box(mut s, x + 5, 249, 57, 3, 0xb2726c)
+    }
+    for i in 0i32..120i32 {
+        box(mut s, i * 137 % 480, 166 + i * 29 % 90, 2 + i % 14, 1, if i % 2 == 0 { 0x62506c } else { 0x24213b })
+    }
+    box(mut s, 0, 207, 480, 2, 0x2b263f)
+    box(mut s, 0, 257, 480, 13, INK)
+    for i in 0i32..24i32 { line(mut s, i * 20, 267, 8, -7, 4, 0xffab50) }
+    move s
+}
+
+/// Five columns of seven bits per glyph, least significant bit at the top.
+priv fn lettering() -> image.Image {
+    let s = sheet(128, 64)
+    let glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-+!./"
+    let bits: [u64; 41] = [
+        0x7e1111117e, 0x364949497f, 0x224141413e, 0x3e4141417f, 0x414949497f,
+        0x010909097f, 0x7a4941413e, 0x7f0808087f, 0x00417f4100, 0x013f414020,
+        0x412214087f, 0x404040407f, 0x7f020c027f, 0x7f1008047f, 0x3e4141413e,
+        0x060909097f, 0x5e2151413e, 0x462919097f, 0x3249494926, 0x01017f0101,
+        0x3f4040403f, 0x1f2040201f, 0x3f4038403f, 0x6314081463, 0x0304780403,
+        0x4345495161, 0x3e4549513e, 0x00407f4200, 0x4649516142, 0x3649494122,
+        0x107f121418, 0x3945454527, 0x3049494a3c, 0x0305097101, 0x3649494936,
+        0x1e29494906, 0x0808080808, 0x08083e0808, 0x00005f0000, 0x0060600000, 0x0304081060
+    ]
+    for i in 0..glyphs.len() {
+        let ch = glyphs.byte(i).to_i32() - 32
+        for x in 0i32..5i32 {
+            for y in 0i32..7i32 {
+                if ((bits[i] >> (x * 8 + y).to_u64()) & 1) == 1 {
+                    box(mut s, ch % 16 * 8 + x + 1, ch / 16 * 10 + y + 1, 1, 1, 0xffffff)
+                }
+            }
+        }
+    }
+    box(mut s, 0, 52, 10, 10, 0xffffff)
+    box(mut s, 16, 52, 12, 10, LIGHT)
+    box(mut s, 20, 53, 4, 8, 0xee344d)
+    box(mut s, 18, 55, 8, 4, 0xee344d)
+    box(mut s, 33, 52, 9, 10, 0xffae32)
+    box(mut s, 35, 53, 5, 7, LIGHT)
+    box(mut s, 37, 54, 2, 5, 0xf97932)
+    move s
+}
+
+pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, image.Error } {
+    std.sys.Fs.write("assets/fighters.png", image.png_encode(cast_sheet())?)?
+    std.sys.Fs.write("assets/harbor.png", image.png_encode(sky())?)?
+    std.sys.Fs.write("assets/pier.png", image.png_encode(pier())?)?
+    std.sys.Fs.write("assets/hud.png", image.png_encode(lettering())?)?
+}

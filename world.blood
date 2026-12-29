@@ -1,0 +1,90 @@
+namespace beat
+
+pub const WIDTH: i32 = 480
+pub const HEIGHT: i32 = 270
+pub const BACK: i32 = 168
+pub const FRONT: i32 = 248
+pub const CAPACITY: u64 = 4
+
+@derive(Copy)
+pub struct Timer { carry: u64 = 0 }
+
+/// The remainder is in sixtieths of a nanosecond. Discard time beyond a 100 ms stall.
+pub fn Timer.advance(mut t: Timer, elapsed: u64) -> u64 {
+    t.carry += std.num.min<u64>(elapsed, 100_000_000) * 60
+    let due = t.carry / 1_000_000_000
+    t.carry %= 1_000_000_000
+    due
+}
+
+@derive(Copy, Eq)
+pub enum Strike { None, Jab, Cross, Finish, Kick, Swing, Slam }
+
+@derive(Copy)
+pub struct Pad {
+    left: bool = false
+    right: bool = false
+    up: bool = false
+    down: bool = false
+    pressed: Strike = .None
+}
+
+@derive(Copy, Eq)
+pub enum Pose { Idle, Walk, Attack, Hurt, Out }
+
+@derive(Copy)
+pub struct Actor {
+    skin: i32 = 0
+    x: i32 = 0
+    y: i32 = 205
+    face: i32 = 1
+    hp: i32 = 0
+    pose: Pose = .Idle
+    age: i32 = 0
+    strike: Strike = .None
+    victims: u64 = 0
+    stun: i32 = 0
+    push: i32 = 0
+    cooldown: i32 = 0
+}
+
+pub struct World {
+    mode: Mode = .Title
+    wave: i32 = 0
+    cleared: i32 = 0
+    pickups: [Pickup; 2] = [Pickup {}; 2]
+    hero: Actor = Actor { x: 85, hp: 100 }
+    foes: [Actor; 4] = [Actor {}; 4]
+    camera: i32 = 0
+    gate: i32 = 480
+    ticks: u64 = 0
+    stop: i32 = 0
+    buffer: i32 = 0
+    queued: Strike = .None
+    score: i32 = 0
+    chain: i32 = 0
+    grace: i32 = 0
+    spark_x: i32 = 0
+    spark_y: i32 = 0
+    spark: i32 = 0
+}
+
+pub fn steer(mut a: Actor, dx: i32, dy: i32, lo: i32, hi: i32) {
+    if dx != 0 { a.face = if dx > 0 { 1 } else { -1 } }
+    a.x = std.num.clamp(a.x + dx, lo, hi)
+    a.y = std.num.clamp(a.y + dy, BACK, FRONT)
+    let next: Pose = if dx == 0 && dy == 0 { .Idle } else { .Walk }
+    if next != a.pose { a.age = 0 }
+    a.pose = next
+}
+
+pub fn walk(mut w: World, p: Pad) {
+    let dx: i32 = if p.left == p.right { 0 } else if p.left { -1 } else { 1 }
+    let dy: i32 = if p.up == p.down { 0 } else if p.up { -2 } else { 2 }
+    let speed: i32 = if dy == 0 { fighter(w.hero.skin).speed } else { 2 }
+    steer(mut w.hero, dx * speed, dy, w.camera + 18, w.gate - 18)
+}
+
+pub fn follow(mut w: World) {
+    w.camera = std.num.clamp(w.hero.x - 195, w.camera, w.gate - WIDTH)
+}

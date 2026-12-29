@@ -1,0 +1,242 @@
+namespace beat
+
+@derive(Copy)
+pub struct Texture { id: ui.ImageId, w: i32, h: i32 }
+
+pub struct Screen {
+    win: ui.Window
+    sky: Texture
+    road: Texture
+    cast: Texture
+    hud: Texture
+    menus: Option<Texture> = .None
+    bounds: ui.Rect = ui.Rect.zero()
+    scale: f32 = 2.0
+}
+
+@derive(Copy, Show)
+pub enum AssetError { Dimensions, Upload }
+
+priv fn upload(mut win: ui.Window, path: str, w: i32, h: i32) -> Texture
+    needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio }
+    fails { image.Error, std.sys.IoError, AssetError } {
+    if !std.sys.Fs.exists(path)? { std.sys.Stdio.eprintln("Missing $path. Launch from the game directory.") }
+    let source = image.png_decode(std.sys.Fs.read(path)?, image.Caps { max_pixels: (w * h).to_u64() }, .Libpng)?
+    if source.w != w.to_u32() || source.h != h.to_u32() {
+        std.sys.Stdio.eprintln("Expected $path to be ${w}x$h")
+        fail AssetError.Dimensions
+    }
+    // Expand once to keep pixel edges sharp through the host's linear sampler.
+    let big = image.resample(source, source.w * 3, source.h * 3, .Nearest)?
+    let id = win.upload_image(big.pixels, big.w.to_u64(), big.h.to_u64())
+    if id.is_none() { fail AssetError.Upload }
+    Texture { id, w, h }
+}
+
+pub fn screen(move win: ui.Window) -> Screen
+    needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio }
+    fails { image.Error, std.sys.IoError, AssetError } {
+    errdefer win.close()
+    win.core.fb.images.reserve(384)
+    let sky = upload(mut win, SKY, 720, 270)?
+    let road = upload(mut win, ROAD, 480, 270)?
+    let cast = upload(mut win, CAST, 800, 216)?
+    let hud = upload(mut win, UI_SHEET, 128, 64)?
+    let menus: Option<Texture> = if std.sys.Fs.exists(MENUS)? {
+        .Some(upload(mut win, MENUS, 480, 1080)?)
+    } else { .None }
+    Screen { win: move win, sky, road, cast, hud, menus }
+}
+
+pub fn Screen.close(mut s: Screen) needs { ui.WindowHost } {
+    if s.menus is .Some(t) { s.win.release_image(t.id) }
+    s.win.release_image(s.sky.id)
+    s.win.release_image(s.road.id)
+    s.win.release_image(s.cast.id)
+    s.win.release_image(s.hud.id)
+    s.win.close()
+}
+
+pub fn Screen.resize(mut s: Screen, w: f32, h: f32) {
+    if w <= 0.0 || h <= 0.0 { return }
+    s.scale = std.num.min(w / WIDTH.to_f32(), h / HEIGHT.to_f32())
+    let rw = WIDTH.to_f32() * s.scale
+    let rh = HEIGHT.to_f32() * s.scale
+    s.bounds = ui.Rect.new((w - rw) * 0.5, (h - rh) * 0.5, rw, rh)
+}
+
+priv const CREAM: u32 = 0xffe5a0
+priv const GOLD: u32 = 0xff8616
+priv const AQUA: u32 = 0x05d6c1
+priv const RED: u32 = 0xff1428
+priv const NAVY: u32 = 0x020209
+priv const WHITE: u32 = 0xffffff
+
+priv fn Screen.blit(mut s: Screen, t: Texture, x: i32, y: i32, w: i32, h: i32,
+    sx: i32, sy: i32, sw: i32, sh: i32, color: u32 = WHITE, alpha: f32 = 1.0) {
+    let r = ui.Rect.new(s.bounds.x + x.to_f32() * s.scale, s.bounds.y + y.to_f32() * s.scale,
+        w.to_f32() * s.scale, h.to_f32() * s.scale)
+    let q = ui.engine.image_inst(r, s.bounds, t.id, 0, alpha)
+    q.uv = std.simd.f32x4.from_array([sx.to_f32() / t.w.to_f32(), sy.to_f32() / t.h.to_f32(),
+        (sx + sw).to_f32() / t.w.to_f32(), (sy + sh).to_f32() / t.h.to_f32()])
+    if color != WHITE {
+        let k = alpha / 255.0
+        q.tint = std.simd.f16x4.from_array([((color >> 16).to_f32() * k).to_f16(),
+            (((color >> 8) & 255).to_f32() * k).to_f16(), ((color & 255).to_f32() * k).to_f16(), alpha.to_f16()])
+    }
+    s.win.core.fb.images.push(q)
+}
+
+priv fn Screen.fill(mut s: Screen, x: i32, y: i32, w: i32, h: i32, color: u32, alpha: f32 = 1.0) {
+    if w > 0 { s.blit(s.hud, x, y, w, h, 2, 54, 4, 4, color, alpha) }
+}
+
+priv fn Screen.label(mut s: Screen, x: i32, y: i32, text: str, size: i32, color: u32) {
+    for i in 0..text.len() {
+        let ch = text.byte(i).to_i32() - 32
+        if ch <= 0 || ch > 63 { continue }
+        s.blit(s.hud, x + i.to_i32() * 6 * size, y, 5 * size, 7 * size,
+            ch % 16 * 8 + 1, ch / 16 * 10 + 1, 5, 7, color)
+    }
+}
+
+pub fn frame(a: Actor) -> i32 {
+    match a.pose {
+        .Idle => 0
+        .Walk => if a.age % 16 < 8 { 1 } else { 2 }
+        .Hurt => 8
+        .Out => 9
+        .Attack => {
+            let m = move_data(a.strike)
+            if a.age < m.wind { return 3 }
+            if a.age >= m.wind + m.active + 3 { return 0 }
+            match a.strike {
+                .Jab | .Swing => 4
+                .Cross => 5
+                .Finish | .Slam => 6
+                .Kick => 7
+                .None => 0
+            }
+        }
+    }
+}
+
+priv fn Screen.actor(mut s: Screen, a: Actor, camera: i32, show_bar: bool = true) {
+    if a.hp == 0 && (a.pose != .Out || a.age >= 32) { return }
+    let x = a.x - camera
+    let y = a.y
+    if x < -48 || x > WIDTH + 48 { return }
+    s.fill(x - 19, y - 3, 38, 6, NAVY, 0.55)
+    let flip = a.face < 0
+    let sx = frame(a) * 80 + (if flip { 80 } else { 0 })
+    let bob: i32 = if a.pose == .Idle && a.age % 52 < 26 { 1 } else { 0 }
+    s.blit(s.cast, x - (if flip { 44 } else { 36 }), y - 67 + bob, 80, 72,
+        sx, a.skin * 72, 80 * a.face, 72)
+    if a.skin != 0 && a.hp > 0 && show_bar {
+        s.fill(x - 16, y - 69, 32, 5, NAVY)
+        s.fill(x - 15, y - 68, a.hp * 30 / fighter(a.skin).hp, 3, RED)
+        if a.pose == .Attack && a.age < move_data(a.strike).wind {
+            s.label(x - 4, y - 85, "!", 2, GOLD)
+        }
+    }
+}
+
+priv fn Screen.crowd(mut s: Screen, w: World, camera: i32) {
+    let order: [u64; 5] = [0, 1, 2, 3, 4]
+    let depth: [i32; 5] = [w.hero.y, w.foes[0].y, w.foes[1].y, w.foes[2].y, w.foes[3].y]
+    for i in 1..5 {
+        let j = i
+        while j > 0 && depth[order[j - 1]] > depth[i] {
+            order[j] = order[j - 1]
+            j -= 1
+        }
+        order[j] = i
+    }
+    for i in order {
+        if i == 0 { s.actor(w.hero, camera) } else { s.actor(w.foes[i - 1], camera) }
+    }
+}
+
+pub fn Screen.draw(mut s: Screen, w: World) {
+    s.win.core.fb.images.clear()
+    let cam = w.camera + (if w.stop > 0 { w.stop % 2 * 4 - 2 } else { 0 })
+    s.blit(s.sky, 0, 0, WIDTH, HEIGHT, w.camera * (s.sky.w - WIDTH) / ((WAVES - 1) * WIDTH + 1), 0, WIDTH, HEIGHT)
+    let offset = (cam + WIDTH) % WIDTH
+    s.blit(s.road, -offset, 0, WIDTH, HEIGHT, 0, 0, WIDTH, HEIGHT)
+    if offset > 0 { s.blit(s.road, WIDTH - offset, 0, WIDTH, HEIGHT, 0, 0, WIDTH, HEIGHT) }
+    if w.mode == .Title {
+        if s.menu_art(0) { return }
+        s.actor(w.hero, cam)
+        s.actor(Actor { skin: 2, x: 395, y: w.hero.y, hp: fighter(2).hp, face: -1 }, cam, false)
+        s.title()
+        return
+    }
+    for item in w.pickups {
+        if !item.live { continue }
+        let bounce = if w.ticks % 50 < 25 { 0i32 } else { 2i32 }
+        s.fill(item.x - cam - 8, item.y, 16, 3, NAVY, 0.6)
+        s.blit(s.hud, item.x - cam - 8, item.y - 16 - bounce, 16, 14, if item.heal { 16 } else { 32 }, 52, 12, 10)
+    }
+    s.crowd(w, cam)
+    if w.spark > 0 {
+        let r = w.spark * 2
+        s.fill(w.spark_x - cam - r, w.spark_y - 1, r * 2, 3, GOLD)
+        s.fill(w.spark_x - cam - 1, w.spark_y - r, 3, r * 2, WHITE)
+    }
+    s.fill(10, 10, 132, 29, NAVY)
+    s.label(16, 15, "PLAYER 1", 1, CREAM)
+    s.fill(16, 26, 120, 7, 0x190916)
+    s.fill(16, 26, 120 * w.hero.hp / fighter(0).hp, 7, AQUA)
+    s.label(74, 15, "PTS ${w.score}", 1, GOLD)
+    if w.chain > 1 { s.label(16, 46, "${w.chain} HITS", 2, GOLD) }
+    s.fill(333, 10, 137, 19, NAVY)
+    s.label(340, 16, "0${w.wave + 1} / ${encounter(w.wave).name}", 1, CREAM)
+    if w.cleared == 36 && w.mode == .Play {
+        s.fill(398, 96, 82, 26, NAVY)
+        s.label(408, 102, "GO", 2, GOLD)
+        let x = if w.ticks % 40 < 20 { 440i32 } else { 446i32 }
+        for i in 0i32..7i32 {
+            s.fill(x + i * 2, 102 + i, 9, 2, GOLD)
+            s.fill(x + i * 2, 115 - i, 9, 2, GOLD)
+        }
+    }
+    if w.mode == .Play { return }
+    if s.menu_art(if w.mode == .Pause { 1 } else if w.mode == .Won { 2 } else { 3 }) { return }
+    s.fill(0, 0, WIDTH, HEIGHT, NAVY, 0.55)
+    s.fill(90, 81, 300, 109, NAVY)
+    s.fill(90, 81, 300, 3, if w.mode == .Lost { RED } else { AQUA })
+    let header = if w.mode == .Pause { "PAUSED" } else if w.mode == .Lost { "KNOCKED OUT" } else { "PIER CLEAR" }
+    s.center(100, header, 3, CREAM)
+    if w.mode == .Pause {
+        s.center(137, "MOVE  WASD / ARROWS    J  PUNCH    K  KICK", 1, WHITE)
+        s.center(164, "ENTER TO RESUME", 1, GOLD)
+    } else {
+        s.center(136, if w.mode == .Won { ENDING } else { DEFEAT }, 1, WHITE)
+        s.center(162, "ENTER TO PLAY AGAIN", 1, GOLD)
+    }
+}
+
+priv fn Screen.center(mut s: Screen, y: i32, text: str, size: i32, color: u32) {
+    s.label((WIDTH - (text.len().to_i32() * 6 - 1) * size) / 2, y, text, size, color)
+}
+
+priv fn Screen.menu_art(mut s: Screen, row: i32) -> bool {
+    let .Some(tex) = s.menus else { return false }
+    s.blit(tex, 0, 0, WIDTH, HEIGHT, 0, row * HEIGHT, WIDTH, HEIGHT)
+    true
+}
+
+priv fn Screen.title(mut s: Screen) {
+    s.fill(0, 0, WIDTH, 144, NAVY, 0.34)
+    s.center(23, DISTRICT, 1, AQUA)
+    s.center(52, TITLE, 7, NAVY)
+    s.center(48, TITLE, 7, RED)
+    s.center(45, TITLE, 7, CREAM)
+    s.fill(132, 111, 216, 19, NAVY)
+    s.center(117, INTRO, 1, WHITE)
+    s.fill(142, 165, 196, 32, NAVY)
+    s.fill(142, 194, 196, 3, AQUA)
+    s.center(173, "ENTER TO START", 2, GOLD)
+    s.fill(0, 229, WIDTH, 25, NAVY)
+    s.center(238, "WASD / ARROWS  MOVE     J  PUNCH     K  KICK     ESC  PAUSE", 1, CREAM)
+}

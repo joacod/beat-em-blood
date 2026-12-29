@@ -1,0 +1,77 @@
+namespace beat
+
+@derive(Copy, Eq)
+pub enum Mode { Title, Play, Pause, Won, Lost }
+
+@derive(Copy)
+pub struct Pickup {
+    heal: bool = false
+    live: bool = false
+    x: i32 = 0
+    y: i32 = 0
+}
+
+priv fn spawn(mut w: World, index: i32) {
+    w.wave = index
+    w.cleared = 0
+    let data = encounter(index)
+    let base = index * WIDTH
+    w.gate = base + WIDTH
+    for i in 0..CAPACITY {
+        let info = data.crew[i]
+        w.foes[i] = if info.skin == 0 { Actor {} } else {
+            Actor { skin: info.skin, x: base + info.x, y: info.y, face: -1, hp: fighter(info.skin).hp }
+        }
+    }
+    w.pickups[0] = Pickup { live: true, heal: true, x: base + data.aid_x, y: data.aid_y }
+    w.pickups[1] = Pickup { live: true, x: base + data.coin_x, y: data.coin_y }
+}
+
+pub fn fresh() -> World {
+    let w = World {}
+    w.hero.hp = fighter(0).hp
+    spawn(mut w, 0)
+    w
+}
+
+pub fn toggle(mut w: World, mut pad: Pad, enter: bool) {
+    if w.mode == .Play { w.mode = .Pause }
+    else if w.mode == .Pause { w.mode = .Play }
+    else if enter {
+        w = fresh()
+        w.mode = .Play
+    }
+    pad = Pad {}
+    w.buffer = 0
+}
+
+pub fn step(mut w: World, mut pad: Pad) {
+    if w.mode != .Play { return }
+    fight(mut w, pad)
+    pad.pressed = .None
+    if w.hero.hp == 0 {
+        if w.hero.age >= 24 { w.mode = .Lost }
+        return
+    }
+    for item in mut w.pickups {
+        if !item.live || (item.x - w.hero.x).abs() > 16 || (item.y - w.hero.y).abs() > 12 { continue }
+        if item.heal {
+            let full = fighter(0).hp
+            if w.hero.hp == full { continue }
+            w.hero.hp = std.num.min<i32>(full, w.hero.hp + HEAL)
+        } else { w.score += BONUS }
+        item.live = false
+    }
+    for enemy in w.foes {
+        if enemy.hp > 0 { return }
+    }
+    if w.cleared < 36 { w.cleared += 1 }
+    if w.cleared < 36 { return }
+    if w.wave + 1 == WAVES {
+        w.mode = .Won
+    } else {
+        let next = w.wave + 1
+        w.gate = (next + 1) * WIDTH
+        if w.hero.x >= next * WIDTH + 55 { spawn(mut w, next) }
+    }
+}

@@ -1,0 +1,58 @@
+namespace beat
+
+priv fn duel() -> World {
+    let w = World {}
+    w.foes[0] = Actor { skin: 1, hp: 36, x: 115, face: -1 }
+    w
+}
+
+test "jab has startup, front and depth limits and three active ticks" {
+    let w = duel()
+    begin(mut w.hero, .Jab)
+    w.hero.age = 2
+    assert !connects(w.hero, w.foes[0], 1)
+    w.hero.age = 3
+    assert connects(w.hero, w.foes[0], 1)
+    w.hero.face = -1
+    assert !connects(w.hero, w.foes[0], 1)
+    w.hero.face = 1
+    w.hero.age = 5
+    w.foes[0].y += 15
+    assert !connects(w.hero, w.foes[0], 1)
+    w.foes[0].y -= 1
+    assert connects(w.hero, w.foes[0], 1)
+    w.hero.age = 6
+    assert !connects(w.hero, w.foes[0], 1)
+}
+
+test "one swing hits each target once, interrupts, and freezes both" {
+    let w = duel()
+    w.foes[1] = w.foes[0]
+    fight(mut w, Pad { pressed: .Jab })
+    for _ in 0..3 { fight(mut w, Pad {}) }
+    assert w.foes[0].pose == .Hurt && w.stop == 3
+    for _ in 0..3 { fight(mut w, Pad {}) }
+    assert w.hero.age == 3
+    for _ in 0..5 { fight(mut w, Pad {}) }
+    assert w.foes[0].hp == 27 && w.foes[1].hp == 27
+    assert w.foes[0].x > 115 && w.hero.hp == 100
+}
+
+test "a punch buffered during contact chains through the finisher" {
+    let w = duel()
+    for i in 0..36 {
+        let tap = i == 0 || i == 4 || i == 16
+        fight(mut w, Pad { pressed: if tap { .Jab } else { .None } })
+    }
+    assert w.chain == 3 && w.foes[0].pose == .Out && w.foes[0].hp == 0
+}
+
+test "enemy windup can be dodged and idle hero can lose" {
+    let w = duel()
+    for _ in 0..10 { fight(mut w, Pad {}) }
+    assert w.foes[0].pose == .Attack && w.hero.hp == 100
+    for _ in 0..14 { fight(mut w, Pad { down: true }) }
+    assert w.hero.hp == 100
+    for _ in 0..1500 { fight(mut w, Pad {}) }
+    assert w.hero.hp == 0 && w.hero.pose == .Out
+}
