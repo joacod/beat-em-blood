@@ -50,6 +50,7 @@ priv fn jump_leg(frame: i32, front: bool) -> [i32; 4] {
         12 => if front { [15, -28, 10, -17] } else { [-3, -12, -16, -17] }
         13 => if front { [13, -17, 18, -6] } else { [0, -10, -12, -9] }
         14 => if front { [12, -17, 6, -7] } else { [-6, -13, -19, -15] }
+        16 => if front { [18, -22, 32, -20] } else { [-16, -18, -27, -14] }
         _ => if front { [16, -16, 31, -9] } else { [-3, -10, -16, -14] }
     }
 }
@@ -62,18 +63,37 @@ priv fn jump_arm(frame: i32, front: bool) -> [i32; 4] {
         12 => if front { [13, 4, 18, -6] } else { [-9, 9, 3, 4] }
         13 => if front { [14, 6, 20, 0] } else { [-14, 7, -21, 1] }
         14 => if front { [16, 11, 26, 21] } else { [-17, 3, -22, -6] }
+        16 => if front { [16, 0, 30, -4] } else { [-16, 0, -28, -4] }
         _ => if front { [9, 9, 17, 4] } else { [-14, 7, -4, 10] }
     }
 }
 
-priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
+priv fn sprite(mut s: image.Image, skin_row: i32, frame: i32) {
     let jump = frame >= 10
+    let sheet_r = if jump { 3 } else if skin_row >= 3 { skin_row + 1 } else { skin_row }
     let x = frame % 10 * 80 + 36
-    let y = (if jump { 3 } else { row }) * 72 + 67
-    let coat: u32 = if row == 0 { 0x18dbd2 } else if row == 1 { 0xff4857 } else { 0xb483ff }
-    let dark: u32 = if row == 0 { 0x16788c } else if row == 1 { 0x9d2a52 } else { 0x6238a3 }
-    let skin: u32 = if row == 2 { 0xcf7959 } else { 0xffad76 }
-    let pants: u32 = 0x353051
+    let y = sheet_r * 72 + 67
+    let coat: u32 = match skin_row {
+        0 => 0x18dbd2
+        1 => 0xff4857
+        2 => 0xb483ff
+        3 => 0xc4ff3d
+        _ => 0xd9382e
+    }
+    let dark: u32 = match skin_row {
+        0 => 0x16788c
+        1 => 0x9d2a52
+        2 => 0x6238a3
+        3 => 0x5c8f29
+        _ => 0x6e1a2a
+    }
+    let skin: u32 = if skin_row == 2 || skin_row == 4 { 0xcf7959 } else { 0xffad76 }
+    let pants: u32 = if skin_row == 4 { 0x26213b } else { 0x353051 }
+    if frame == 16 {
+        // Spinning double-sided cyclone aura kept safely inside cell padding.
+        box(mut s, x - 31, y - 34, 64, 4, 0x05d6c1)
+        box(mut s, x - 28, y - 28, 58, 3, LIGHT)
+    }
     if frame == 9 {
         box(mut s, x - 24, y - 10, 54, 11, INK)
         box(mut s, x - 17, y - 9, 20, 7, coat)
@@ -84,7 +104,7 @@ priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
     let lean: i32 = if frame == 8 { -9 } else if frame == 3 { -4 } else if frame >= 4 && frame < 7 { 6 } else { 1 }
     let dip: i32 = if frame == 3 { 5 } else if frame == 2 || frame == 8 { 3 } else { 0 }
     if jump {
-        lean = match frame { 10 => 7, 11 => 3, 12 => 5, 14 => 8, 15 => -6, _ => 0 }
+        lean = match frame { 10 => 7, 11 => 3, 12 => 5, 14 => 8, 15 => -6, 16 => 0, _ => 0 }
         if frame == 10 { dip = 9 }
     }
     let stride: i32 = if frame == 1 { 14 } else if frame == 2 { 4 } else { 10 }
@@ -110,12 +130,12 @@ priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
         box(mut s, fx - 3, fy + 1, 11, 2, LIGHT)
         box(mut s, fx - 3, fy - 3, 6, 3, coat)
     }
-    let wide: i32 = if row == 2 { 4 } else { 0 }
+    let wide: i32 = if skin_row == 4 { 6 } else if skin_row == 2 { 4 } else if skin_row == 3 { -2 } else { 0 }
     line(mut s, x, hip - 3, lean, -13, 20 + wide, INK)
     line(mut s, x, hip - 4, lean, -12, 16 + wide, dark)
     box(mut s, cx - 8 - wide / 2, chest - 6, 16 + wide, 11, coat)
     box(mut s, cx + 2, chest - 4, 4, 15, INK)
-    box(mut s, x - 6, hip - 2, 13, 2, LIGHT)
+    box(mut s, x - 6, hip - 2, 13, 2, if skin_row == 4 { 0xffc446 } else { LIGHT })
     let hx = cx + 2
     box(mut s, hx - 8, chest - 19, 16, 16, INK)
     box(mut s, hx - 4, chest - 16, 10, 11, skin)
@@ -123,21 +143,33 @@ priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
     box(mut s, hx - 9, chest - 17, 7, 8, INK)
     box(mut s, hx + 2, chest - 12, 5, 2, INK)
     box(mut s, hx + 4, chest - 12, 2, 1, LIGHT)
-    if row == 0 {
+    if skin_row == 0 {
         box(mut s, hx - 8, chest - 15, 15, 2, 0xffc446)
-        let tail = match frame { 11 => 11, 12 => 1, 13 => -7, 14 | 15 => -3, _ => 4 + dip }
+        let tail = match frame { 11 => 11, 12 => 1, 13 => -7, 14 | 15 => -3, 16 => 0, _ => 4 + dip }
         line(mut s, hx - 8, chest - 14, if jump { -15 } else { -9 }, tail, 2, 0xffab32)
-    } else if row == 1 {
+    } else if skin_row == 1 {
         box(mut s, hx - 5, chest - 23, 7, 8, coat)
         box(mut s, hx - 3, chest - 23, 5, 2, LIGHT)
-    } else {
+    } else if skin_row == 2 {
         box(mut s, hx - 6, chest - 13, 13, 4, INK)
         box(mut s, hx, chest - 13, 6, 1, coat)
+    } else if skin_row == 3 {
+        box(mut s, hx - 4, chest - 13, 12, 3, INK)
+        box(mut s, hx - 2, chest - 13, 9, 2, coat)
+        line(mut s, hx - 8, chest - 17, -6, -4, 3, coat)
+    } else {
+        // Boss peaked cap with gold badge.
+        box(mut s, hx - 9, chest - 23, 19, 6, INK)
+        box(mut s, hx - 7, chest - 22, 14, 3, coat)
+        box(mut s, hx + 1, chest - 20, 10, 2, 0xffc446)
+        box(mut s, hx - 2, chest - 23, 4, 2, LIGHT)
+        box(mut s, cx - 10, chest - 6, 4, 4, 0xffc446)
+        box(mut s, cx + 8, chest - 6, 4, 4, 0xffc446)
     }
     for i in 0i32..2i32 {
         let jab = (frame == 4 && i == 0) || (frame == 5 && i == 1) || (frame == 6 && i == 1)
         let sx = if i == 0 { cx + 6 } else { cx - 7 - wide / 2 }
-        let hand = if jab { x + 35 } else if i == 0 { cx + 16 } else { cx + 3 }
+        let hand = if jab { x + 34 } else if i == 0 { cx + 16 } else { cx + 3 }
         let hy = if jab && frame == 6 { chest - 17 } else if jab { chest - 2 } else if frame == 8 { chest + 13 } else { chest - 3 + i * 4 }
         let ex = if jab { (hand + sx) / 2 } else { sx + 3 }
         let ey = if jab { (hy + chest) / 2 } else { chest + 8 }
@@ -157,11 +189,11 @@ priv fn sprite(mut s: image.Image, row: i32, frame: i32) {
 }
 
 priv fn cast_sheet() -> image.Image {
-    let s = sheet(800, 288)
-    for r in 0i32..3i32 {
+    let s = sheet(800, 432)
+    for r in 0i32..5i32 {
         for c in 0i32..10i32 { sprite(mut s, r, c) }
     }
-    for c in 10i32..16i32 { sprite(mut s, 0, c) }
+    for c in 10i32..17i32 { sprite(mut s, 0, c) }
     move s
 }
 
@@ -260,11 +292,92 @@ priv fn pier() -> image.Image {
     move s
 }
 
+priv fn yard_sky() -> image.Image {
+    let s = sheet(720, 270)
+    for i in 0i32..140i32 {
+        let k = (i / 4).to_u32()
+        box(mut s, 0, i, 720, 1, ((16 + k) << 16) | ((22 + k * 2) << 8) | (54 + k * 2))
+    }
+    // Night moon and subtle haze bands.
+    for i in -26i32..=26i32 {
+        let r: i32 = 0
+        while r * r + i * i < 676 { r += 1 }
+        box(mut s, 512 - r, 58 + i, r * 2, 1, if i < 6 { 0xdbeeff } else { 0x89b8d9 })
+    }
+    for i in 0i32..36i32 {
+        box(mut s, i * 97 % 716, 12 + i * 41 % 62, 2, 2, 0xc7e6ff)
+    }
+    // Distant warehouse skyline & smokestacks.
+    for i in 0i32..30i32 {
+        let x = i * 26
+        let h = 36 + (i * 19 % 34)
+        box(mut s, x, 130 - h, 22, h + 12, 0x1e2544)
+        if i % 4 == 0 {
+            box(mut s, x + 14, 102 - h, 6, 30, 0x161b34)
+            box(mut s, x + 15, 102 - h, 4, 2, 0xff4857)
+        }
+        for j in 0i32..4i32 {
+            box(mut s, x + 4 + j * 4, 136 - h, 2, 2, 0x45c8c2)
+        }
+    }
+    // Tall yard floodlight towers with diagonal glow beams.
+    for i in 0i32..3i32 {
+        let x = 110 + i * 220
+        box(mut s, x, 38, 4, 96, 0x121528)
+        box(mut s, x - 8, 34, 20, 6, 0x121528)
+        box(mut s, x - 6, 38, 16, 3, LIGHT)
+        line(mut s, x, 41, -38, 88, 14, 0x2f4b6e)
+        line(mut s, x + 4, 41, 38, 88, 14, 0x2f4b6e)
+    }
+    box(mut s, 0, 128, 720, 142, 0x181d33)
+    for i in 0i32..140i32 {
+        box(mut s, i * 101 % 720, 130 + i * 5 % 24, 8 + i % 14, 1, if i % 3 == 0 { 0x45c8c2 } else { 0x3b4d78 })
+    }
+    move s
+}
+
+priv fn yard_road() -> image.Image {
+    let s = sheet(480, 270)
+    // Concrete freight apron.
+    box(mut s, 0, 155, 480, 115, 0x2a2f42)
+    box(mut s, 0, 155, 480, 6, 0x4e5975)
+    // Corrugated freight warehouse bays in the background, leaving upper sky visible.
+    for i in 0i32..3i32 {
+        let x = 14 + i * 158
+        box(mut s, x, 86, 126, 70, INK)
+        box(mut s, x + 2, 88, 122, 66, if i == 1 { 0x2d3f5a } else { 0x343850 })
+        box(mut s, x, 86, 126, 4, 0x5c7599)
+        // Roll-up bay shutter.
+        box(mut s, x + 22, 108, 82, 46, 0x1e2235)
+        for j in 0i32..7i32 {
+            box(mut s, x + 25, 112 + j * 6, 76, 3, 0x485673)
+        }
+        // Overhead work lamp.
+        box(mut s, x + 52, 92, 22, 5, INK)
+        box(mut s, x + 55, 97, 16, 3, if i == 1 { 0x05d6c1 } else { LIGHT })
+    }
+    // Rail track grooves and painted safety markings.
+    box(mut s, 0, 174, 480, 2, 0x191c29)
+    box(mut s, 0, 180, 480, 2, 0x4f6180)
+    box(mut s, 0, 238, 480, 2, 0x191c29)
+    box(mut s, 0, 244, 480, 2, 0x4f6180)
+    for i in 0i32..16i32 {
+        box(mut s, i * 30 + 6, 175, 4, 6, 0x3e4661)
+        box(mut s, i * 30 + 6, 239, 4, 6, 0x3e4661)
+    }
+    for i in 0i32..120i32 {
+        box(mut s, i * 127 % 480, 166 + i * 31 % 88, 3 + i % 10, 1, if i % 2 == 0 { 0x434d68 } else { 0x1c2030 })
+    }
+    box(mut s, 0, 257, 480, 13, INK)
+    for i in 0i32..24i32 { line(mut s, i * 20, 267, 8, -7, 4, 0x05d6c1) }
+    move s
+}
+
 /// Five columns of seven bits per glyph, least significant bit at the top.
 priv fn lettering() -> image.Image {
     let s = sheet(128, 64)
-    let glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-+!./"
-    let bits: [u64; 41] = [
+    let glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-+!./:,'?()"
+    let bits: [u64; 47] = [
         0x7e1111117e, 0x364949497f, 0x224141413e, 0x3e4141417f, 0x414949497f,
         0x010909097f, 0x7a4941413e, 0x7f0808087f, 0x00417f4100, 0x013f414020,
         0x412214087f, 0x404040407f, 0x7f020c027f, 0x7f1008047f, 0x3e4141413e,
@@ -272,7 +385,9 @@ priv fn lettering() -> image.Image {
         0x3f4040403f, 0x1f2040201f, 0x3f4038403f, 0x6314081463, 0x0304780403,
         0x4345495161, 0x3e4549513e, 0x00407f4200, 0x4649516142, 0x3649494122,
         0x107f121418, 0x3945454527, 0x3049494a3c, 0x0305097101, 0x3649494936,
-        0x1e29494906, 0x0808080808, 0x08083e0808, 0x00005f0000, 0x0060600000, 0x0304081060
+        0x1e29494906, 0x0808080808, 0x08083e0808, 0x00005f0000, 0x0060600000,
+        0x0304081060, 0x0000360000, 0x0000305000, 0x0000070000, 0x0609510102,
+        0x0041221c00, 0x001c224100
     ]
     for i in 0..glyphs.len() {
         let ch = glyphs.byte(i).to_i32() - 32
@@ -298,5 +413,7 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, image.Error } {
     std.sys.Fs.write("assets/fighters.png", image.png_encode(cast_sheet())?)?
     std.sys.Fs.write("assets/harbor.png", image.png_encode(sky())?)?
     std.sys.Fs.write("assets/pier.png", image.png_encode(pier())?)?
+    std.sys.Fs.write("assets/yard_sky.png", image.png_encode(yard_sky())?)?
+    std.sys.Fs.write("assets/yard_road.png", image.png_encode(yard_road())?)?
     std.sys.Fs.write("assets/hud.png", image.png_encode(lettering())?)?
 }

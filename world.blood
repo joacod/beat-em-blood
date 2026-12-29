@@ -5,6 +5,7 @@ pub const HEIGHT: i32 = 270
 pub const BACK: i32 = 168
 pub const FRONT: i32 = 248
 pub const CAPACITY: u64 = 4
+pub const MAX_STAGES: u64 = 8
 
 @derive(Copy)
 pub struct Timer { carry: u64 = 0 }
@@ -18,7 +19,7 @@ pub fn Timer.advance(mut t: Timer, elapsed: u64) -> u64 {
 }
 
 @derive(Copy, Eq)
-pub enum Strike { None, Jab, Cross, Finish, Kick, AirPunch, AirKick, Swing, Slam }
+pub enum Strike { None, Jab, Cross, Finish, Kick, AirPunch, AirKick, Special, Swing, Slam, Flank }
 
 @derive(Copy)
 pub struct Pad {
@@ -31,7 +32,7 @@ pub struct Pad {
 }
 
 @derive(Copy, Eq)
-pub enum Pose { Idle, Walk, Jump, Attack, Hurt, Out }
+pub enum Pose { Idle, Walk, Jump, Attack, Hurt, Down, Out }
 
 @derive(Copy)
 pub struct Actor {
@@ -40,6 +41,10 @@ pub struct Actor {
     y: i32 = 205
     face: i32 = 1
     hp: i32 = 0
+    max_hp: i32 = 100
+    boss: bool = false
+    armor: i32 = 0
+    invuln: i32 = 0
     pose: Pose = .Idle
     age: i32 = 0
     jump: i32 = 0
@@ -52,10 +57,13 @@ pub struct Actor {
 
 pub struct World {
     mode: Mode = .Title
+    stage: i32 = 0
     wave: i32 = 0
+    subwave: i32 = 0
     cleared: i32 = 0
+    banner: i32 = 0
     pickups: [Pickup; 2] = [Pickup {}; 2]
-    hero: Actor = Actor { x: 85, hp: 100 }
+    hero: Actor = Actor { x: 85, hp: 100, max_hp: 100 }
     foes: [Actor; 4] = [Actor {}; 4]
     camera: i32 = 0
     gate: i32 = 480

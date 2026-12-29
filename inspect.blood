@@ -1,0 +1,379 @@
+namespace beat
+
+pub fn arg_value(args: [str], flag: str) -> Option<str> {
+    let i: u64 = 0
+    while i + 1 < args.len() {
+        if args[i] == flag { return .Some(args[i + 1].clone()) }
+        i += 1
+    }
+    .None
+}
+
+pub fn arg_i32(args: [str], flag: str, fallback: i32) -> i32 {
+    let .Some(text) = arg_value(args, flag) else { return fallback }
+    let parsed = std.num.parse_i64(text) catch {
+        std.Malformed { .. } => return fallback
+        std.Overflow { .. } => return fallback
+    }
+    parsed.to_i32()
+}
+
+pub fn setup_scene(scene: str, stage_index: i32, wave_index: i32) -> World {
+    let st_idx = std.num.clamp<i32>(stage_index, 0, STAGES - 1)
+    let st = stage(st_idx)
+    let w_idx = std.num.clamp<i32>(wave_index, 0, std.num.max<i32>(0, st.waves - 1))
+    let w = fresh()
+    if scene == "title" {
+        w.mode = .Title
+        return w
+    }
+    if scene == "story" {
+        w.mode = .Story
+        return w
+    }
+    spawn_wave(mut w, st_idx, w_idx)
+    w.camera = w_idx * WIDTH
+    w.hero.x = w.camera + 85
+    w.hero.y = 205
+    w.hero.face = 1
+    if scene == "stage_clear" {
+        w.score = 1850
+        w.mode = .StageClear
+        return w
+    }
+    if scene == "won" {
+        w.score = 4200
+        w.mode = .Won
+        return w
+    }
+    if scene == "lost" {
+        w.score = 950
+        w.hero.hp = 0
+        w.hero.pose = .Out
+        w.hero.age = 30
+        w.mode = .Lost
+        return w
+    }
+    w.mode = .Play
+    let pad = Pad { right: true }
+    let is_boss = encounter(st_idx, w_idx).boss_name.len() > 0
+    if is_boss {
+        for _ in 0..18 { step(mut w, mut pad) }
+    } else {
+        for _ in 0..27 { step(mut w, mut pad) }
+        pad.pressed = .Kick
+        for _ in 0..10 { step(mut w, mut pad) }
+    }
+    if scene == "pause" { w.mode = .Pause }
+    w
+}
+
+priv fn file_exists(path: str) -> bool needs { std.sys.Fs } {
+    std.sys.Fs.exists(path) catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+priv fn check_png(path: str, w: i32, h: i32, alt_h: i32, alt_h2: i32, mut errs: i32)
+    needs { std.sys.Fs, std.sys.Stdio } {
+    if !file_exists(path) {
+        std.sys.Stdio.eprintln("FAIL missing $path")
+        errs += 1
+        return
+    }
+    let bytes = std.sys.Fs.read(path) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("FAIL unreadable $path")
+            errs += 1
+            return
+        }
+    }
+    let img = image.png_decode(bytes, image.Caps { max_pixels: (w * h).to_u64() }, .Libpng) catch {
+        _ => {
+            std.sys.Stdio.eprintln("FAIL invalid png $path")
+            errs += 1
+            return
+        }
+    }
+    let ok_h = img.h == h.to_u32() || (alt_h > 0 && img.h == alt_h.to_u32()) || (alt_h2 > 0 && img.h == alt_h2.to_u32())
+    if img.w != w.to_u32() || !ok_h {
+        std.sys.Stdio.eprintln("FAIL dimensions $path: got ${img.w}x${img.h}, expected ${w}x$h")
+        errs += 1
+    } else {
+        std.sys.Stdio.eprintln("OK   $path (${img.w}x${img.h})")
+    }
+}
+
+priv fn check_cast_padding(mut errs: i32) needs { std.sys.Fs, std.sys.Stdio } {
+    let bytes = std.sys.Fs.read(CAST) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("FAIL unreadable $CAST during padding check")
+            errs += 1
+            return
+        }
+    }
+    let img = image.png_decode(bytes, image.Caps { max_pixels: 800 * 432 }, .Libpng) catch {
+        _ => {
+            std.sys.Stdio.eprintln("FAIL invalid png $CAST during padding check")
+            errs += 1
+            return
+        }
+    }
+    let rows = img.h.to_i32() / 72
+    let bad: i32 = 0
+    for r in 0i32..rows {
+        for c in 0i32..10i32 {
+            let x0 = c * 80
+            let y0 = r * 72
+            let hit = false
+            for dx in 0i32..80i32 {
+                let top_a = img.pixels[((y0 * 800 + x0 + dx) * 4 + 3).to_u64()]
+                let bot_a = img.pixels[(((y0 + 71) * 800 + x0 + dx) * 4 + 3).to_u64()]
+                if top_a > 0 || bot_a > 0 { hit = true }
+            }
+            for dy in 0i32..72i32 {
+                let left_a = img.pixels[(((y0 + dy) * 800 + x0) * 4 + 3).to_u64()]
+                let right_a = img.pixels[(((y0 + dy) * 800 + x0 + 79) * 4 + 3).to_u64()]
+                if left_a > 0 || right_a > 0 { hit = true }
+            }
+            if hit {
+                std.sys.Stdio.eprintln("FAIL edge bleed in $CAST cell row=$r col=$c")
+                bad += 1
+            }
+        }
+    }
+    if bad == 0 {
+        std.sys.Stdio.eprintln("OK   $CAST cell border padding clean ($rows rows)")
+    } else {
+        errs += bad
+    }
+}
+
+priv fn check_spawn_bounds(sp: Spawn, label: str, mut errs: i32) needs { std.sys.Stdio } {
+    if sp.skin == 0 { return }
+    if sp.skin < 1 || sp.skin > 4 {
+        std.sys.Stdio.eprintln("FAIL $label invalid skin ${sp.skin}")
+        errs += 1
+    }
+    if sp.x < 18 || sp.x > WIDTH - 18 || sp.y < BACK || sp.y > FRONT {
+        std.sys.Stdio.eprintln("FAIL $label out of bounds (${sp.x}, ${sp.y})")
+        errs += 1
+    }
+}
+
+pub fn validate_assets() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let errs: i32 = 0
+    check_png(CAST, 800, 432, 288, 216, mut errs)
+    check_cast_padding(mut errs)
+    check_png(UI_SHEET, 128, 64, 0, 0, mut errs)
+    if STAGES < 1 || STAGES > MAX_STAGES.to_i32() {
+        std.sys.Stdio.eprintln("FAIL STAGES=$STAGES outside 1..$MAX_STAGES")
+        errs += 1
+    }
+    for s in 0..STAGES {
+        let st = stage(s)
+        check_png(st.sky, 720, 270, 0, 0, mut errs)
+        check_png(st.road, 480, 270, 0, 0, mut errs)
+        if st.waves < 1 {
+            std.sys.Stdio.eprintln("FAIL stage $s has ${st.waves} waves")
+            errs += 1
+        }
+        for wv in 0..st.waves {
+            let enc = encounter(s, wv)
+            let active: i32 = 0
+            for i in 0..CAPACITY {
+                if enc.crew[i].skin != 0 { active += 1 }
+                check_spawn_bounds(enc.crew[i], "stage $s wave $wv crew[$i]", mut errs)
+                if enc.has_reinforce {
+                    check_spawn_bounds(enc.reinforce[i], "stage $s wave $wv reinforce[$i]", mut errs)
+                }
+            }
+            if active == 0 {
+                std.sys.Stdio.eprintln("FAIL stage $s wave $wv has empty crew")
+                errs += 1
+            }
+            for i in 0..2 {
+                let d = enc.drops[i]
+                if d.live && (d.x < 18 || d.x > WIDTH - 18 || d.y < BACK || d.y > FRONT) {
+                    std.sys.Stdio.eprintln("FAIL stage $s wave $wv drop[$i] out of bounds (${d.x}, ${d.y})")
+                    errs += 1
+                }
+            }
+        }
+    }
+    if file_exists(MENUS) { check_png(MENUS, 480, 1080, 0, 0, mut errs) }
+    if file_exists(STORY_ART) { check_png(STORY_ART, 480, 270 * STAGES, 0, 0, mut errs) }
+    if errs == 0 {
+        std.sys.Stdio.eprintln("validate-assets: PASS")
+        return 0
+    }
+    std.sys.Stdio.eprintln("validate-assets: FAIL ($errs issues)")
+    1
+}
+
+priv fn put_px(mut img: image.Image, x: i32, y: i32, c: u32) {
+    if x < 0 || y < 0 || x >= img.w.to_i32() || y >= img.h.to_i32() { return }
+    let idx = ((y * img.w.to_i32() + x) * 4).to_u64()
+    img.pixels[idx] = ((c >> 16) & 255).to_u8()
+    img.pixels[idx + 1] = ((c >> 8) & 255).to_u8()
+    img.pixels[idx + 2] = (c & 255).to_u8()
+    img.pixels[idx + 3] = 255
+}
+
+priv fn cell_reach(r: i32, c: i32) -> i32 {
+    if r == 3 {
+        if c == 4 { return move_data(.AirPunch).reach }
+        if c == 5 { return move_data(.AirKick).reach }
+        if c == 6 { return move_data(.Special).reach }
+        return 0
+    }
+    match c {
+        4 => move_data(.Jab).reach
+        5 => move_data(.Cross).reach
+        6 => move_data(.Finish).reach
+        7 => move_data(.Kick).reach
+        _ => 0
+    }
+}
+
+pub fn write_contact_sheet(out_path: str) -> u8
+    needs { std.sys.Fs, std.sys.Stdio }
+    fails { image.Error, std.sys.IoError } {
+    let source = image.png_decode(std.sys.Fs.read(CAST)?, image.Caps { max_pixels: 800 * 432 }, .Libpng)?
+    let w = source.w.to_i32()
+    let h = source.h.to_i32()
+    let out = image.Image { w: source.w, h: source.h, pixels: Vec.filled<u8>((w * h * 4).to_u64(), 0) }
+    // Checkerboard background for transparent areas.
+    for y in 0..h {
+        for x in 0..w {
+            let checker = ((x / 8) + (y / 8)) % 2 == 0
+            put_px(mut out, x, y, if checker { 0x232536 } else { 0x1a1c2b })
+        }
+    }
+    let rows = h / 72
+    for r in 0i32..rows {
+        let gy = r * 72 + 67
+        for c in 0i32..10i32 {
+            let x0 = c * 80
+            let y0 = r * 72
+            for dx in 0i32..80i32 {
+                put_px(mut out, x0 + dx, y0, 0x2e6f78)
+                put_px(mut out, x0 + dx, y0 + 71, 0x2e6f78)
+                put_px(mut out, x0 + dx, gy, 0x2ec46a)
+            }
+            for dy in 0i32..72i32 {
+                put_px(mut out, x0, y0 + dy, 0x2e6f78)
+                put_px(mut out, x0 + 79, y0 + dy, 0x2e6f78)
+            }
+            let reach = cell_reach(r, c)
+            if reach > 0 {
+                let end_x = std.num.min<i32>(78, 36 + reach)
+                for dx in 36i32..end_x {
+                    put_px(mut out, x0 + dx, y0 + 62, 0xffd147)
+                    put_px(mut out, x0 + dx, y0 + 63, 0xffd147)
+                }
+            }
+        }
+    }
+    // Alpha-blend sprite sheet on top of guides.
+    for y in 0i32..h {
+        for x in 0i32..w {
+            let idx = ((y * w + x) * 4).to_u64()
+            let sa = source.pixels[idx + 3].to_i32()
+            if sa == 0 { continue }
+            let inv = 255 - sa
+            out.pixels[idx] = ((source.pixels[idx].to_i32() * sa + out.pixels[idx].to_i32() * inv) / 255).to_u8()
+            out.pixels[idx + 1] = ((source.pixels[idx + 1].to_i32() * sa + out.pixels[idx + 1].to_i32() * inv) / 255).to_u8()
+            out.pixels[idx + 2] = ((source.pixels[idx + 2].to_i32() * sa + out.pixels[idx + 2].to_i32() * inv) / 255).to_u8()
+            out.pixels[idx + 3] = 255
+        }
+    }
+    // Draw foot-anchor crosshairs on top so misalignment jumps right out.
+    for r in 0i32..rows {
+        for c in 0i32..10i32 {
+            let ax = c * 80 + 36
+            let ay = r * 72 + 67
+            for d in -4i32..=4i32 {
+                put_px(mut out, ax + d, ay, 0xff2bd6)
+                put_px(mut out, ax, ay + d, 0xff2bd6)
+            }
+        }
+    }
+    std.sys.Fs.write(out_path, image.png_encode(out)?)?
+    std.sys.Stdio.eprintln("contact-sheet: wrote $out_path (${w}x$h)")
+    0
+}
+
+pub fn run_playtest() -> u8 needs { std.sys.Stdio } {
+    let w = fresh()
+    let p = Pad {}
+    toggle(mut w, mut p, true)
+    toggle(mut w, mut p, true)
+    let stage_start: u64 = 0
+    for tick in 0u64..16_000u64 {
+        if w.mode == .StageClear {
+            let elapsed = tick - stage_start
+            let secs = elapsed / 60
+            std.sys.Stdio.eprintln("stage ${w.stage} cleared: $elapsed ticks (~${secs}s), hp=${w.hero.hp}, score=${w.score}")
+            toggle(mut w, mut p, true)
+            stage_start = tick
+            continue
+        }
+        if w.mode == .Won {
+            let elapsed = tick - stage_start
+            let secs = elapsed / 60
+            std.sys.Stdio.eprintln("stage ${w.stage} cleared: $elapsed ticks (~${secs}s), hp=${w.hero.hp}, score=${w.score}")
+            std.sys.Stdio.eprintln("playtest: PASS (won in $tick ticks, score=${w.score})")
+            return 0
+        }
+        if w.mode == .Lost {
+            std.sys.Stdio.eprintln("playtest: FAIL (lost at stage ${w.stage} wave ${w.wave} tick $tick)")
+            return 1
+        }
+        let target_x: i32 = 0
+        let target_y: i32 = 0
+        let have_target = false
+        let nearest: i32 = 2000
+        let dx: i32 = 2000
+        let dy: i32 = 0
+        let close: i32 = 0
+        for a in w.foes {
+            if a.hp <= 0 { continue }
+            let adx = a.x - w.hero.x
+            let ady = a.y - w.hero.y
+            if adx.abs() <= 58 && ady.abs() <= 24 { close += 1 }
+            let dist = adx.abs() + ady.abs()
+            if dist < nearest {
+                nearest = dist
+                dx = adx
+                dy = ady
+                target_x = a.x
+                target_y = a.y
+                have_target = true
+            }
+        }
+        if w.hero.hp < 75 {
+            for item in w.pickups {
+                if item.live && item.heal {
+                    target_x = item.x
+                    target_y = item.y
+                    have_target = true
+                }
+            }
+        }
+        let mx = if have_target { target_x - w.hero.x } else { dx }
+        let my = if have_target { target_y - w.hero.y } else { dy }
+        p.left = mx < -2
+        p.right = mx >= -2
+        p.up = my < -3
+        p.down = my > 3
+        if close >= 2 && w.hero.hp > 55 && tick % 90 == 0 {
+            p.pressed = .Special
+        } else if dx.abs() <= 55 && dy.abs() <= 16 && tick % 6 == 0 {
+            p.pressed = .Kick
+        }
+        step(mut w, mut p)
+    }
+    std.sys.Stdio.eprintln("playtest: FAIL (timeout at stage ${w.stage} wave ${w.wave})")
+    1
+}

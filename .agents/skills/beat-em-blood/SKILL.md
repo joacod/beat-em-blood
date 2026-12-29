@@ -7,24 +7,34 @@ description: Build or reskin a game with beat-em-blood, or change Breakwater com
 
 Start with the relevant path below. All source paths are relative to the repository root. Follow [AGENTS.md](../../../AGENTS.md) for the pinned Blood workflow and finish checks.
 
-## Make a game or change a fight
+## Make a game or fork
 
-Read [the content guide](../../../docs/CONTENT.md) for the sheet layout, tuning units and encounter coordinates. Prefer PNG replacements and edits to `content.blood` when the existing rules fit.
+Follow [docs/BUILD_YOUR_GAME.md](../../../docs/BUILD_YOUR_GAME.md) and [docs/DESIGN_DIRECTION.md](../../../docs/DESIGN_DIRECTION.md):
+1. Copy `templates/GAME_BIBLE.md` to `GAME_BIBLE.md` and lock scope, palette, roster, story beats, and stage plan.
+2. Build and polish Stage 1 as a runnable vertical slice using PNG replacements and edits to `content.blood`.
+3. Pass the Vertical Slice Exit Gate before adding Stages 2..N.
 
-- **Encounters and pickups.** Check `encounter` for every index below `WAVES`. Its fallback returns the last crew, so raising the count alone repeats a fight. Check spawn positions against the moving camera and the player's entry point. Exercise the gate, pickups, final win and retry in `game_tests.blood`.
-- **Combat.** Trace `move_data` through `control`, `pursue` and `connects` in `combat.blood`. Enemy approach range depends on reach. A new strike also needs a `Strike` variant, a way to trigger it and a pose in `render.blood`. Test the ticks immediately outside and inside the active interval, lane and facing misses, and one hit per target per swing. Preserve player-first interruption unless the requested rule changes it.
-- **Crowd size.** Enemy indices identify victims in a bit mask and influence AI spacing. Sort draw indices by foot depth while keeping simulation slots stable. A capacity change also affects the crew and world arrays, `Screen.crowd`, the mask width and benchmark setup.
-- **Input and flow.** Trace host events through `route` and `key` in `main.blood`, then `step` in `game.blood`. Hold movement across ticks. Consume each attack press once, including when several ticks run in one poll. Test repeat suppression, key release and blur. Check both the title and pause prompts if controls change.
+**Genre guardrails:** Preserve the opinionated defaults in [docs/DESIGN_DIRECTION.md](../../../docs/DESIGN_DIRECTION.md) (belt plane, 60 Hz zero-alloc sim, attack tokens, telegraphed wind-ups, player-first interruption, knockdown/wake-up i-frames, flow-first story cards). Only deviate when explicitly requested; log every deviation under `## Engine Deviations` in `GAME_BIBLE.md` and update `docs/ARCHITECTURE.md` and tests.
 
-## Change rendering or assets
+## Change fights, stages or input
 
-Check the dimensions in `screen` and source rectangles in `render.blood`. Preserve foot anchors, mirrored UVs and clipping. Keep loading and texture uploads outside `Screen.draw`. Release newly owned textures in `Screen.close`. Protect custom PNGs from the placeholder generator.
+Read [docs/CONTENT.md](../../../docs/CONTENT.md) for the `Stage`/`Encounter` contract, sheet layout, and tuning constants.
 
-- `render_tests.blood` checks frame selection and batches with dummy textures. Verify actual PNGs with a rebuilt executable. Run `./beat --snapshot` for gameplay or `./beat --snapshot --title` for the title. Each overwrites `preview.png`. Inspect or save the first capture before taking another.
-- For native input or window changes, run `./beat --smoke` with the window focused. It posts a short scripted sequence. If controls or spawn distances change, check whether the sequence still reaches a target before interpreting a failure.
+- **Stages & encounters.** Keep `STAGES <= MAX_STAGES`. Match `stage(i)` and `encounter(i, w)` for every wave below `stage(i).waves`. Check `crew`, optional `reinforce` subwave, `boss_name`/`boss_taunt`, and `drops` coordinates against `[18, WIDTH - 18]` and `[BACK, FRONT]`.
+- **Combat.** Trace `move_data` through `control`, `pursue`, `connects`, and `damage` in `combat.blood`. Preserve attack-token capping (`MAX_ATTACKERS`), off-screen mercy, knockdown + wake-up i-frames, boss armor/Phase 2, and `Special` HP clamping (`>= 1` HP). Test boundaries and zero-alloc `complete_run` in `combat_tests.blood` and `game_tests.blood`.
+- **Crowd size.** Enemy indices identify victims in a bit mask and influence AI spacing. Sort draw indices by foot depth while keeping simulation slots stable.
+- **Input and flow.** Trace host events through `route` and `key` in `main.blood`, then `toggle`/`step` in `game.blood`. `Mode` flows `Title` → `Story` → `Play` → (`StageClear` → `Play`) → `Won`/`Lost`. Check both the title and pause prompts if controls change.
+
+## Change rendering, assets or inspect visually
+
+Preserve foot anchors `(36, 67)`, transparent cell border padding (1–2 px), mirrored UVs, and clipping. Keep loading and texture uploads outside `Screen.draw` and release newly owned textures in `Screen.close`. Protect custom PNGs from `beat.art.main`.
+
+- `./beat --validate-assets` checks PNG dimensions, cell border alpha padding, and spawn/drop bounds across all stages.
+- `./beat --contact-sheet --out contact.png` renders a diagnostic grid with `(36, 67)` anchors and attack reach bars for visual audit via `read_file`.
+- `./beat --playtest` clears all stages headlessly with a deterministic bot and prints per-stage timing and HP.
+- `./beat --snapshot --scene <title|story|play|pause|stage_clear|won|lost> --stage N --wave W --out out.png` captures any screen via headless Metal readback.
+- `./beat --smoke` posts a short scripted input sequence in a focused native window.
 
 ## Check timing and performance
 
-Keep elapsed time at the host boundary. Exercise the integer accumulator and stall cap in `world_tests.blood`. For full runs, drive `step` with ordinary inputs as in `complete_run`. Preserve the zero-allocation and zero-buffer-copy test budgets for simulation and warmed frame assembly.
-
-For simulation changes, compare `blood bench -k fight --samples 7` before and after on the same machine. Report tick cost separately from smoke-test frame submissions. Neither measures displayed FPS.
+Keep elapsed time at the host boundary. Preserve `@budget(max_heap_allocs: 0, max_buffer_copies: 0)` for `complete_run` and warmed `Screen.draw`. Keep runtime HUD string interpolations short (`<= 23` bytes) so they stay inline. For simulation changes, compare `blood bench -k fight --samples 7` before and after on the same machine.

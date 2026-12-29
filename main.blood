@@ -13,9 +13,10 @@ pub fn key(mut p: Pad, ev: ui.engine.HostEvent) {
     if down && ch == ui.engine.HOST_KEY_SPACE { p.jump = true }
     if down && (ch == 'z' || ch == 'Z') { p.pressed = .Jab }
     if down && (ch == 'x' || ch == 'X') { p.pressed = .Kick }
+    if down && (ch == 'c' || ch == 'C') { p.pressed = .Special }
 }
 
-priv fn snapshot(mut s: Screen) -> u8 needs { ui.WindowHost, std.sys.Fs }
+priv fn snapshot(mut s: Screen, out_path: str) -> u8 needs { ui.WindowHost, std.sys.Fs }
     fails { image.Error, std.sys.IoError } {
     let _ = s.win.flush_offscreen(b"", .Paint, false)
     let size = s.win.pixel_size()
@@ -31,7 +32,7 @@ priv fn snapshot(mut s: Screen) -> u8 needs { ui.WindowHost, std.sys.Fs }
         pixels[j + 2] = blue
     }
     let shot = image.Image { w: size.w, h: size.h, pixels: move pixels }
-    std.sys.Fs.write("preview.png", image.png_encode(shot)?)?
+    std.sys.Fs.write(out_path, image.png_encode(shot)?)?
     0
 }
 
@@ -65,12 +66,15 @@ priv fn play(mut s: Screen, mut w: World, smoke: bool) -> u8 needs { ui.WindowHo
             if smoke {
                 if frames == 0 {
                     let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ENTER, 0)
+                }
+                if frames == 2 {
+                    let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_ENTER, 0)
                     let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_RIGHT, 0)
                 }
-                if frames == 10 { let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_SPACE, 0) }
+                if frames == 12 { let _ = s.win.post_event(ui.engine.EV_KEY, 0, ui.engine.HOST_KEY_SPACE, 0) }
                 if elevation(w.hero) > 0 { jumped = true }
-                if frames == 27 { let _ = s.win.post_event(ui.engine.EV_KEY_UP, 0, ui.engine.HOST_KEY_RIGHT, 0) }
-                if frames >= 27 && frames % 10 == 7 { let _ = s.win.post_event(ui.engine.EV_TEXT, 0, 0, 'x') }
+                if frames == 29 { let _ = s.win.post_event(ui.engine.EV_KEY_UP, 0, ui.engine.HOST_KEY_RIGHT, 0) }
+                if frames >= 29 && frames % 10 == 9 { let _ = s.win.post_event(ui.engine.EV_TEXT, 0, 0, 'x') }
                 frames += 1
             }
         }
@@ -109,9 +113,15 @@ priv fn play(mut s: Screen, mut w: World, smoke: bool) -> u8 needs { ui.WindowHo
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Env }
     fails { image.Error, std.sys.IoError, AssetError } {
+    let args = std.os.args()
+    if args.contains("--validate-assets") { return validate_assets() }
+    if args.contains("--playtest") { return run_playtest() }
+    if args.contains("--contact-sheet") {
+        let out = arg_value(args, "--out") ?? "contact_sheet.png"
+        return write_contact_sheet(out)?
+    }
     provide { ui.WindowHost } {
-        let title = std.os.args().contains("--title")
-        let capture = std.os.args().contains("--snapshot")
+        let capture = args.contains("--snapshot")
         let mode: ui.SurfaceMode = if capture { .Headless } else { .Standard { min_w_pt: 480.0, min_h_pt: 270.0 } }
         let win = ui.Window.open(960.0, 540.0, TITLE, ui.tokens.Theme.Dark, mode)
         if !win.is_open() {
@@ -121,18 +131,16 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.En
         let s = screen(move win)?
         defer s.close()
         s.resize(960.0, 540.0)
-        let w = fresh()
         if capture {
-            if !title {
-                w.mode = .Play
-                let pad = Pad { right: true }
-                for _ in 0..27 { step(mut w, mut pad) }
-                pad.pressed = .Kick
-                for _ in 0..10 { step(mut w, mut pad) }
-            }
+            let scene = if args.contains("--title") { "title" } else { arg_value(args, "--scene") ?? "play" }
+            let st_idx = arg_i32(args, "--stage", 0)
+            let wv_idx = arg_i32(args, "--wave", 0)
+            let out = arg_value(args, "--out") ?? "preview.png"
+            let w = setup_scene(scene, st_idx, wv_idx)
             s.draw(w)
-            return snapshot(mut s)?
+            return snapshot(mut s, out)?
         }
-        play(mut s, mut w, std.os.args().contains("--smoke"))
+        let w = fresh()
+        play(mut s, mut w, args.contains("--smoke"))
     }
 }

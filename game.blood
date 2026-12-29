@@ -1,7 +1,7 @@
 namespace beat
 
 @derive(Copy, Eq)
-pub enum Mode { Title, Play, Pause, Won, Lost }
+pub enum Mode { Title, Story, Play, Pause, StageClear, Won, Lost }
 
 @derive(Copy)
 pub struct Pickup {
@@ -11,35 +11,85 @@ pub struct Pickup {
     y: i32 = 0
 }
 
-priv fn spawn(mut w: World, index: i32) {
-    w.wave = index
-    w.cleared = 0
-    let data = encounter(index)
-    let base = index * WIDTH
-    w.gate = base + WIDTH
+priv fn spawn_crew(mut w: World, base: i32, crew: [Spawn; 4]) {
     for i in 0..CAPACITY {
-        let info = data.crew[i]
-        w.foes[i] = if info.skin == 0 { Actor {} } else {
-            Actor { skin: info.skin, x: base + info.x, y: info.y, face: -1, hp: fighter(info.skin).hp }
+        let info = crew[i]
+        if info.skin == 0 {
+            w.foes[i] = Actor {}
+        } else {
+            let max_hp = if info.hp > 0 { info.hp } else { fighter(info.skin).hp }
+            w.foes[i] = Actor {
+                skin: info.skin,
+                x: base + info.x,
+                y: info.y,
+                face: -1,
+                hp: max_hp,
+                max_hp,
+                boss: info.boss,
+                armor: if info.boss { BOSS_ARMOR } else { 0 }
+            }
         }
     }
-    w.pickups[0] = Pickup { live: true, heal: true, x: base + data.aid_x, y: data.aid_y }
-    w.pickups[1] = Pickup { live: true, x: base + data.coin_x, y: data.coin_y }
+}
+
+pub fn spawn_wave(mut w: World, stage_index: i32, wave_index: i32) {
+    w.stage = stage_index
+    w.wave = wave_index
+    w.subwave = 0
+    w.cleared = 0
+    let data = encounter(stage_index, wave_index)
+    let base = wave_index * WIDTH
+    w.gate = base + WIDTH
+    spawn_crew(mut w, base, data.crew)
+    w.banner = if data.boss_name.len() > 0 { BOSS_BANNER_TICKS } else { 0 }
+    for i in 0..2 {
+        let d = data.drops[i]
+        w.pickups[i] = Pickup { live: d.live, heal: d.heal, x: base + d.x, y: d.y }
+    }
 }
 
 pub fn fresh() -> World {
     let w = World {}
-    w.hero.hp = fighter(0).hp
-    spawn(mut w, 0)
+    let full = fighter(0).hp
+    w.hero.hp = full
+    w.hero.max_hp = full
+    spawn_wave(mut w, 0, 0)
     w
+}
+
+priv fn advance_stage(mut w: World) {
+    let next_stage = w.stage + 1
+    w.camera = 0
+    w.hero.x = 85
+    w.hero.y = 205
+    w.hero.face = 1
+    w.hero.pose = .Idle
+    w.hero.age = 0
+    w.hero.jump = 0
+    w.hero.strike = .None
+    w.hero.stun = 0
+    w.hero.push = 0
+    w.hero.invuln = 0
+    w.hero.hp = std.num.min<i32>(w.hero.max_hp, w.hero.hp + STAGE_HEAL)
+    spawn_wave(mut w, next_stage, 0)
+    w.mode = .Play
 }
 
 pub fn toggle(mut w: World, mut pad: Pad, enter: bool) {
     if w.mode == .Play { w.mode = .Pause }
     else if w.mode == .Pause { w.mode = .Play }
     else if enter {
-        w = fresh()
-        w.mode = .Play
+        if w.mode == .Title {
+            w = fresh()
+            w.mode = .Story
+        } else if w.mode == .Story {
+            w.mode = .Play
+        } else if w.mode == .StageClear {
+            advance_stage(mut w)
+        } else {
+            w = fresh()
+            w.mode = .Play
+        }
     }
     pad = Pad {}
     w.buffer = 0
@@ -58,7 +108,7 @@ pub fn step(mut w: World, mut pad: Pad) {
     for item in mut w.pickups {
         if !item.live || elevation(w.hero) > 0 || (item.x - w.hero.x).abs() > 16 || (item.y - w.hero.y).abs() > 12 { continue }
         if item.heal {
-            let full = fighter(0).hp
+            let full = w.hero.max_hp
             if w.hero.hp == full { continue }
             w.hero.hp = std.num.min<i32>(full, w.hero.hp + HEAL)
         } else { w.score += BONUS }
@@ -67,13 +117,24 @@ pub fn step(mut w: World, mut pad: Pad) {
     for enemy in w.foes {
         if enemy.hp > 0 { return }
     }
+    let enc = encounter(w.stage, w.wave)
+    if w.subwave == 0 && enc.has_reinforce {
+        w.cleared += 1
+        if w.cleared >= 20 {
+            spawn_crew(mut w, w.wave * WIDTH, enc.reinforce)
+            w.subwave = 1
+            w.cleared = 0
+        }
+        return
+    }
     if w.cleared < 36 { w.cleared += 1 }
     if w.cleared < 36 { return }
-    if w.wave + 1 == WAVES {
-        w.mode = .Won
+    let st = stage(w.stage)
+    if w.wave + 1 == st.waves {
+        w.mode = if w.stage + 1 == STAGES { .Won } else { .StageClear }
     } else {
         let next = w.wave + 1
         w.gate = (next + 1) * WIDTH
-        if w.hero.x >= next * WIDTH + 55 { spawn(mut w, next) }
+        if w.hero.x >= next * WIDTH + 55 { spawn_wave(mut w, w.stage, next) }
     }
 }

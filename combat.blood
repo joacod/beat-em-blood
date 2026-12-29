@@ -23,13 +23,15 @@ priv fn recover(mut a: Actor, lo: i32, hi: i32) {
             }
         }
     }
+    if a.invuln > 0 { a.invuln -= 1 }
     if a.cooldown > 0 { a.cooldown -= 1 }
     if a.push != 0 {
         a.x = std.num.clamp(a.x + a.push, lo, hi)
         a.push += if a.push < 0 { 1 } else { -1 }
     }
     if a.stun > 0 { a.stun -= 1 }
-    if (a.pose == .Hurt && a.stun == 0) || (a.pose == .Attack && a.age >= move_data(a.strike).end) {
+    if ((a.pose == .Hurt || a.pose == .Down) && a.stun == 0) || (a.pose == .Attack && a.age >= move_data(a.strike).end) {
+        if a.pose == .Down && a.boss { a.armor = BOSS_ARMOR }
         a.pose = .Idle
         a.age = 0
         a.strike = .None
@@ -37,7 +39,7 @@ priv fn recover(mut a: Actor, lo: i32, hi: i32) {
 }
 
 priv fn control(mut w: World, p: Pad) {
-    if w.hero.hp == 0 || w.hero.stun > 0 { return }
+    if w.hero.hp == 0 || w.hero.stun > 0 || w.hero.pose == .Down { return }
     let busy = w.hero.pose == .Attack
     if w.jump_buffer > 0 && !busy {
         w.hero.jump = 1
@@ -47,7 +49,7 @@ priv fn control(mut w: World, p: Pad) {
     if w.hero.jump > 0 {
         if w.hero.jump >= LANDING { return }
         walk(mut w, p)
-        if !busy && w.buffer > 0 {
+        if !busy && w.buffer > 0 && w.queued != .Special {
             let air: Strike = if w.queued == .Kick { .AirKick } else { .AirPunch }
             if w.hero.jump + move_data(air).wind < LANDING {
                 begin(mut w.hero, air)
@@ -58,6 +60,17 @@ priv fn control(mut w: World, p: Pad) {
     }
     let m = move_data(w.hero.strike)
     let cancel = busy && m.next != .None && w.hero.age >= m.wind + m.active + 2
+    if w.buffer > 0 && w.queued == .Special && (!busy || cancel) {
+        if w.hero.hp > 1 {
+            let cost = std.num.min<i32>(SPECIAL_COST, w.hero.hp - 1)
+            w.hero.hp -= cost
+            let sp = move_data(.Special)
+            begin(mut w.hero, .Special)
+            w.hero.invuln = std.num.max(w.hero.invuln, sp.wind + sp.active + 4)
+        }
+        w.buffer = 0
+        return
+    }
     if w.buffer > 0 && (!busy || cancel) {
         if !busy && p.left != p.right { w.hero.face = if p.left { -1 } else { 1 } }
         let s = if cancel && w.queued == .Jab { m.next } else { w.queued }
@@ -68,32 +81,41 @@ priv fn control(mut w: World, p: Pad) {
     }
 }
 
-priv fn pursue(mut a: Actor, hero: Actor, slot: u64, lo: i32, hi: i32) {
-    if a.hp == 0 || a.stun > 0 || a.pose == .Attack { return }
+priv fn pursue(mut a: Actor, hero: Actor, slot: u64, lo: i32, hi: i32, camera: i32, mut attackers: i32) {
+    if a.hp == 0 || a.stun > 0 || a.pose == .Attack || a.pose == .Down || a.pose == .Out { return }
     let data = fighter(a.skin)
+    let enraged = a.boss && a.hp * 2 <= a.max_hp
+    let speed = data.speed + (if enraged { 1 } else { 0 })
+    let rest = if enraged { data.rest / 2 } else { data.rest }
     let dx = hero.x - a.x
     let dy = hero.y - a.y
     let range = move_data(data.attack).reach - 9
+    let on_screen = a.x >= camera + 16 && a.x <= camera + WIDTH - 16
     a.face = if dx < 0 { -1 } else { 1 }
-    if dx.abs() <= range && dy.abs() <= 9 && a.cooldown == 0 {
+    if on_screen && attackers < MAX_ATTACKERS && dx.abs() <= range && dy.abs() <= 9 && a.cooldown == 0 {
         begin(mut a, data.attack)
-        a.cooldown = move_data(data.attack).end + data.rest + slot.to_i32() * 5
+        a.cooldown = move_data(data.attack).end + rest + slot.to_i32() * 5
+        attackers += 1
         return
     }
-    let offset: i32 = if slot == 0 { 0 } else if slot == 1 { -8 } else { 8 }
-    let distance = range - slot.to_i32() * 4
-    let vx = if dx.abs() > distance { a.face * data.speed } else { 0i32 }
+    let waiting = on_screen && attackers >= MAX_ATTACKERS
+    let offset: i32 = if waiting {
+        if slot % 2 == 0 { -18 } else { 18 }
+    } else if slot == 0 { 0 } else if slot == 1 { -8 } else { 8 }
+    let distance = if waiting { range + 28 + slot.to_i32() * 8 } else { range - slot.to_i32() * 4 }
+    let vx = if dx.abs() > distance { a.face * speed } else if waiting && dx.abs() < distance - 12 { -a.face * speed } else { 0i32 }
     let vy = std.num.clamp<i32>(dy + offset, -1, 1)
     steer(mut a, vx, vy, lo, hi)
 }
 
 pub fn connects(a: Actor, target: Actor, bit: u64) -> bool {
-    if a.pose != .Attack || target.hp <= 0 || (a.victims & bit) != 0 { return false }
+    if a.pose != .Attack || target.hp <= 0 || target.invuln > 0 || target.pose == .Down || target.pose == .Out || (a.victims & bit) != 0 { return false }
     if elevation(target) - elevation(a) >= CLEARANCE { return false }
     let m = move_data(a.strike)
+    if a.age < m.wind || a.age >= m.wind + m.active || (target.y - a.y).abs() > m.depth { return false }
+    if m.both_sides { return (target.x - a.x).abs() <= m.reach }
     let x = (target.x - a.x) * a.face
-    a.age >= m.wind && a.age < m.wind + m.active &&
-        x >= -5 && x <= m.reach && (target.y - a.y).abs() <= m.depth
+    x >= -5 && x <= m.reach
 }
 
 priv fn damage(mut target: Actor, m: Move, face: i32) {
@@ -102,11 +124,34 @@ priv fn damage(mut target: Actor, m: Move, face: i32) {
         target.jump = LANDING - std.num.max<i32>(0, target.jump - TAKEOFF)
     }
     target.hp = std.num.max<i32>(0, target.hp - m.damage)
-    target.pose = if target.hp == 0 { .Out } else { .Hurt }
+    if target.hp == 0 {
+        target.pose = .Out
+        target.age = 0
+        target.stun = m.stun
+        target.push = face * m.force
+        target.strike = .None
+        target.invuln = 0
+        return
+    }
+    if target.boss && !m.knockdown && target.armor > 0 {
+        target.armor -= 1
+        return
+    }
+    if m.knockdown {
+        target.pose = .Down
+        target.age = 0
+        target.stun = DOWN_TICKS
+        target.push = face * m.force
+        target.strike = .None
+        target.invuln = DOWN_TICKS + WAKE_INVULN
+        return
+    }
+    target.pose = .Hurt
     target.age = 0
     target.stun = m.stun
     target.push = face * m.force
     target.strike = .None
+    if target.skin == 0 { target.invuln = std.num.max(target.invuln, HURT_INVULN) }
 }
 
 priv fn impact(mut w: World, x: i32, y: i32, freeze: i32) {
@@ -134,6 +179,7 @@ pub fn fight(mut w: World, p: Pad) {
         return
     }
     w.ticks += 1
+    if w.banner > 0 { w.banner -= 1 }
     if w.grace > 0 {
         w.grace -= 1
         if w.grace == 0 { w.chain = 0 }
@@ -147,18 +193,25 @@ pub fn fight(mut w: World, p: Pad) {
     if w.jump_buffer > 0 { w.jump_buffer -= 1 }
     lunge(mut w.hero, lo, hi)
     follow(mut w)
+    let attackers: i32 = 0
+    for enemy in w.foes {
+        if enemy.hp > 0 && enemy.pose == .Attack { attackers += 1 }
+    }
     for i in 0..CAPACITY {
         if w.foes[i].hp == 0 && w.foes[i].age >= 36 { continue }
         recover(mut w.foes[i], w.camera + 18, hi)
-        pursue(mut w.foes[i], w.hero, i, w.camera + 18, hi)
+        pursue(mut w.foes[i], w.hero, i, w.camera + 18, hi, w.camera, mut attackers)
         let bit = 1u64 << i
         if connects(w.hero, w.foes[i], bit) {
             let m = move_data(w.hero.strike)
+            let push_dir = if m.both_sides {
+                if w.foes[i].x < w.hero.x { -1 } else { 1 }
+            } else { w.hero.face }
             w.hero.victims |= bit
-            damage(mut w.foes[i], m, w.hero.face)
+            damage(mut w.foes[i], m, push_dir)
             w.chain += 1
             w.grace = 46
-            w.score += if w.foes[i].hp == 0 { 250 } else { 50 }
+            w.score += if w.foes[i].hp == 0 { if w.foes[i].boss { 500 } else { 250 } } else { 50 }
             impact(mut w, w.foes[i].x, w.foes[i].y, m.freeze)
         }
         if w.hero.stun == 0 && connects(w.foes[i], w.hero, 1) {

@@ -7,6 +7,15 @@ pub const JUMP_END: i32 = LANDING + 3
 pub const JUMP_HEIGHT: i32 = 44
 pub const CLEARANCE: i32 = 32
 
+pub const MAX_ATTACKERS: i32 = 2
+pub const DOWN_TICKS: i32 = 34
+pub const WAKE_INVULN: i32 = 26
+pub const HURT_INVULN: i32 = 12
+pub const SPECIAL_COST: i32 = 10
+pub const BOSS_ARMOR: i32 = 2
+pub const STAGE_HEAL: i32 = 40
+pub const BOSS_BANNER_TICKS: i32 = 90
+
 @derive(Copy)
 pub struct Move {
     wind: i32
@@ -19,6 +28,8 @@ pub struct Move {
     force: i32
     freeze: i32 = 3
     step: i32 = 0
+    knockdown: bool = false
+    both_sides: bool = false
     next: Strike = .None
 }
 
@@ -26,12 +37,14 @@ pub fn move_data(s: Strike) -> Move {
     match s {
         .Jab => Move { wind: 3, active: 3, end: 14, reach: 44, damage: 9, stun: 16, force: 2, step: 4, next: .Cross }
         .Cross => Move { wind: 4, active: 3, end: 16, reach: 47, damage: 11, stun: 17, force: 3, step: 6, next: .Finish }
-        .Finish => Move { wind: 6, active: 4, end: 25, reach: 52, damage: 19, stun: 25, force: 9, step: 8, freeze: 5 }
-        .Kick => Move { wind: 8, active: 5, end: 29, reach: 58, depth: 19, damage: 23, stun: 24, force: 8, step: 5, freeze: 5 }
+        .Finish => Move { wind: 6, active: 4, end: 25, reach: 52, damage: 19, stun: 25, force: 9, step: 8, freeze: 5, knockdown: true }
+        .Kick => Move { wind: 8, active: 5, end: 29, reach: 58, depth: 19, damage: 23, stun: 24, force: 8, step: 5, freeze: 5, knockdown: true }
         .AirPunch => Move { wind: 3, active: 10, end: LANDING, reach: 42, damage: 10, stun: 16, force: 3 }
-        .AirKick => Move { wind: 5, active: 15, end: LANDING, reach: 51, depth: 17, damage: 16, stun: 20, force: 6, freeze: 4 }
+        .AirKick => Move { wind: 5, active: 15, end: LANDING, reach: 51, depth: 17, damage: 16, stun: 20, force: 6, freeze: 4, knockdown: true }
+        .Special => Move { wind: 3, active: 8, end: 26, reach: 64, depth: 26, damage: 22, stun: 24, force: 11, freeze: 5, knockdown: true, both_sides: true }
         .Swing => Move { wind: 20, active: 4, end: 45, reach: 41, damage: 8, stun: 12, force: 5 }
-        .Slam => Move { wind: 28, active: 6, end: 52, reach: 53, depth: 17, damage: 15, stun: 17, force: 8, freeze: 5 }
+        .Slam => Move { wind: 28, active: 6, end: 52, reach: 53, depth: 17, damage: 15, stun: 17, force: 8, freeze: 5, knockdown: true }
+        .Flank => Move { wind: 14, active: 4, end: 32, reach: 44, damage: 7, stun: 12, force: 4, step: 8 }
         .None => Move { wind: 0, active: 0, end: 0, reach: 0, damage: 0, stun: 0, force: 0 }
     }
 }
@@ -45,53 +58,198 @@ pub struct Fighter {
 }
 
 pub fn fighter(skin: i32) -> Fighter {
-    if skin == 2 { Fighter { hp: 76, speed: 1, attack: .Slam, rest: 30 } }
+    if skin == 4 { Fighter { hp: 140, speed: 2, attack: .Slam, rest: 22 } }
+    else if skin == 3 { Fighter { hp: 28, speed: 3, attack: .Flank, rest: 16 } }
+    else if skin == 2 { Fighter { hp: 76, speed: 1, attack: .Slam, rest: 30 } }
     else if skin == 1 { Fighter { hp: 36, speed: 2, attack: .Swing, rest: 24 } }
     else { Fighter { hp: 100, speed: 3, attack: .Jab, rest: 0 } }
 }
 
 pub const TITLE: str = "BREAKWATER"
-pub const CAST: str = "assets/fighters.png"
-pub const SKY: str = "assets/harbor.png"
-pub const ROAD: str = "assets/pier.png"
-pub const UI_SHEET: str = "assets/hud.png"
-
+pub const DISTRICT: str = "P I E R   0 7"
 pub const INTRO: str = "CLEAR THE PIER BEFORE NIGHTFALL"
+pub const OPENING_LINE_1: str = "SYNDICATE CREWS LOCKED DOWN THE HARBOR."
+pub const OPENING_LINE_2: str = "FIGHT THROUGH PIER 07 TO FREIGHT YARD."
 pub const ENDING: str = "THE HARBOR IS YOURS"
-pub const WAVES: i32 = 3
+pub const DEFEAT: str = "THE CREW HOLDS THE PIER"
+pub const HERO_LABEL: str = "PLAYER 1"
+pub const PAUSE_HEADER: str = "PAUSED"
+pub const VICTORY_HEADER: str = "HARBOR CLEAR"
+pub const DEFEAT_HEADER: str = "KNOCKED OUT"
+pub const TITLE_FOE_SKIN: i32 = 2
+
+pub const CAST: str = "assets/fighters.png"
+pub const UI_SHEET: str = "assets/hud.png"
+pub const MENUS: str = "assets/menus.png"
+pub const STORY_ART: str = "assets/story.png"
+
+pub const UI_CREAM: u32 = 0xffe5a0
+pub const UI_GOLD: u32 = 0xff8616
+pub const UI_AQUA: u32 = 0x05d6c1
+pub const UI_RED: u32 = 0xff1428
+pub const UI_NAVY: u32 = 0x020209
+pub const UI_BAR_BG: u32 = 0x190916
+pub const UI_WHITE: u32 = 0xffffff
+
+pub const STAGES: i32 = 2
+pub const HEAL: i32 = 30
+pub const BONUS: i32 = 500
 
 @derive(Copy)
-pub struct Spawn { skin: i32 = 0, x: i32 = 0, y: i32 = 0 }
+pub struct Spawn {
+    skin: i32 = 0
+    x: i32 = 0
+    y: i32 = 0
+    boss: bool = false
+    hp: i32 = 0
+}
+
+@derive(Copy)
+pub struct Drop {
+    live: bool = false
+    heal: bool = false
+    x: i32 = 0
+    y: i32 = 0
+}
 
 pub struct Encounter {
     name: str
     crew: [Spawn; 4]
-    aid_x: i32 = 192
-    coin_x: i32 = 342
-    aid_y: i32
-    coin_y: i32
+    reinforce: [Spawn; 4] = [Spawn {}; 4]
+    has_reinforce: bool = false
+    boss_name: str = ""
+    boss_taunt: str = ""
+    drops: [Drop; 2] = [Drop {}; 2]
+}
+
+pub struct Stage {
+    name: str
+    district: str
+    sky: str
+    road: str
+    waves: i32
+    intro_title: str
+    intro_line: str
+    clear_line: str
+}
+
+pub fn stage(index: i32) -> Stage {
+    if index == 0 {
+        return Stage {
+            name: "THE DOCKS",
+            district: "P I E R   0 7",
+            sky: "assets/harbor.png",
+            road: "assets/pier.png",
+            waves: 3,
+            intro_title: "STAGE 1: THE DOCKS",
+            intro_line: "BREAK THE BLOCKADE AT PIER 07.",
+            clear_line: "DOCKS CLEAR. PUSH TO FREIGHT YARD."
+        }
+    }
+    Stage {
+        name: "FREIGHT YARD",
+        district: "B E R T H   1 2",
+        sky: "assets/yard_sky.png",
+        road: "assets/yard_road.png",
+        waves: 3,
+        intro_title: "STAGE 2: FREIGHT YARD",
+        intro_line: "THE SYNDICATE HOLDS THE LAST BERTH.",
+        clear_line: "THE HARBOR IS YOURS."
+    }
 }
 
 /// Coordinates are relative to the left edge of each successive 480 px section.
-pub fn encounter(index: i32) -> Encounter {
-    if index == 0 {
-        return Encounter { name: "THE DOCKS", aid_y: 236, coin_y: 180, crew: [
-            Spawn { skin: 1, x: 287, y: 222 }, Spawn { skin: 1, x: 410, y: 182 }, Spawn {}, Spawn {}
-        ] }
+pub fn encounter(stage_index: i32, wave_index: i32) -> Encounter {
+    if stage_index == 0 {
+        if wave_index == 0 {
+            return Encounter {
+                name: "SOUTH QUAY",
+                crew: [
+                    Spawn { skin: 1, x: 287, y: 222 }, Spawn { skin: 1, x: 410, y: 182 },
+                    Spawn {}, Spawn {}
+                ],
+                drops: [
+                    Drop { live: true, heal: true, x: 192, y: 236 },
+                    Drop { live: true, heal: false, x: 342, y: 180 }
+                ]
+            }
+        }
+        if wave_index == 1 {
+            return Encounter {
+                name: "CONTAINER ROW",
+                crew: [
+                    Spawn { skin: 1, x: 320, y: 228 }, Spawn { skin: 3, x: 420, y: 184 },
+                    Spawn {}, Spawn {}
+                ],
+                reinforce: [
+                    Spawn { skin: 1, x: 444, y: 234 }, Spawn { skin: 2, x: 452, y: 188 },
+                    Spawn {}, Spawn {}
+                ],
+                has_reinforce: true,
+                drops: [
+                    Drop { live: true, heal: true, x: 192, y: 178 },
+                    Drop { live: true, heal: false, x: 342, y: 230 }
+                ]
+            }
+        }
+        return Encounter {
+            name: "GATEHOUSE",
+            crew: [
+                Spawn { skin: 4, x: 390, y: 205, boss: true, hp: 130 },
+                Spawn { skin: 1, x: 310, y: 235 },
+                Spawn {}, Spawn {}
+            ],
+            boss_name: "FOREMAN DRAY",
+            boss_taunt: "NOBODY LEAVES PIER 07!",
+            drops: [
+                Drop { live: true, heal: true, x: 164, y: 184 },
+                Drop {}
+            ]
+        }
     }
-    if index == 1 {
-        return Encounter { name: "FREIGHT ROW", aid_y: 178, coin_y: 230, crew: [
-            Spawn { skin: 2, x: 358, y: 207 }, Spawn { skin: 1, x: 433, y: 235 }, Spawn {}, Spawn {}
-        ] }
+    if wave_index == 0 {
+        return Encounter {
+            name: "LOADING BAY",
+            crew: [
+                Spawn { skin: 2, x: 356, y: 208 }, Spawn { skin: 3, x: 416, y: 182 },
+                Spawn { skin: 3, x: 432, y: 236 }, Spawn {}
+            ],
+            drops: [
+                Drop { live: true, heal: true, x: 188, y: 234 },
+                Drop { live: true, heal: false, x: 312, y: 184 }
+            ]
+        }
     }
-    Encounter { name: "LAST BERTH", aid_y: 241, coin_y: 181, crew: [
-        Spawn { skin: 1, x: 278, y: 182 }, Spawn { skin: 1, x: 367, y: 235 },
-        Spawn { skin: 2, x: 442, y: 199 }, Spawn {}
-    ] }
+    if wave_index == 1 {
+        return Encounter {
+            name: "RAIL SIDING",
+            crew: [
+                Spawn { skin: 1, x: 298, y: 186 }, Spawn { skin: 1, x: 372, y: 236 },
+                Spawn { skin: 2, x: 438, y: 202 }, Spawn {}
+            ],
+            reinforce: [
+                Spawn { skin: 3, x: 446, y: 180 }, Spawn { skin: 2, x: 452, y: 232 },
+                Spawn {}, Spawn {}
+            ],
+            has_reinforce: true,
+            drops: [
+                Drop { live: true, heal: true, x: 188, y: 238 },
+                Drop { live: true, heal: false, x: 350, y: 180 }
+            ]
+        }
+    }
+    Encounter {
+        name: "LAST BERTH",
+        crew: [
+            Spawn { skin: 4, x: 396, y: 204, boss: true, hp: 170 },
+            Spawn { skin: 3, x: 320, y: 180 },
+            Spawn {}, Spawn {}
+        ],
+        boss_name: "BOSS VANE",
+        boss_taunt: "THIS HARBOR BELONGS TO US!",
+        drops: [
+            Drop { live: true, heal: true, x: 164, y: 184 },
+            Drop {}
+        ]
+    }
 }
-
-pub const DISTRICT: str = "P I E R   0 7"
-pub const DEFEAT: str = "THE CREW HOLDS THE PIER"
-pub const HEAL: i32 = 30
-pub const BONUS: i32 = 500
-pub const MENUS: str = "assets/menus.png"

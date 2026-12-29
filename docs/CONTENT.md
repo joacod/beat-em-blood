@@ -1,19 +1,23 @@
 # Making a game with beat-em-blood
 
-Replace PNGs and relaunch to change the art. Edit [content.blood](../content.blood) and rebuild to change the story, moves, fighters, pickups or encounter layout.
+Replace PNGs and relaunch to change the art. Edit [content.blood](../content.blood) and rebuild to change the story, palette, moves, fighters, pickups, stages, or bosses. For the full fork workflow, see [docs/BUILD_YOUR_GAME.md](BUILD_YOUR_GAME.md) and [docs/DESIGN_DIRECTION.md](DESIGN_DIRECTION.md).
 
-## Encounters
+## Stages and encounters
 
-Each encounter covers 480 horizontal units. Set `WAVES` to the number of encounters and provide an `encounter(index)` entry for each, starting at zero. Give each one a name, a crew and local positions for the first aid kit and coin.
+Set `STAGES` (between `1` and `MAX_STAGES = 8`) and provide a `stage(index)` entry for each stage starting at `0`. Each stage specifies its own `name`, `district`, `sky` and `road` PNG paths, `waves` count (`>= 1`), `intro_title`, `intro_line`, and `clear_line`.
 
-- Place feet and pickups between y = 168 and y = 248. Each section starts at world x = `index * 480`. For example, x = 100 in the second section is world x = 580.
-- Fill up to four crew slots. An empty `Spawn {}` uses skin 0. Skin 1 selects the regular enemy and skin 2 selects the heavy. The hero uses row 0 of the same sheet.
-- The next crew appears when the hero walks 55 units into its section. The camera only advances. Put pickups where the player can reach them after the crew appears.
-- Tune the kit and coin with `HEAL` and `BONUS`. Kits stay on the ground while the player has full health.
+Each wave covers 480 horizontal units. Provide an `encounter(stage_index, wave_index)` entry for every wave below `stage(stage_index).waves`.
 
-## Fighters and moves
+- Place feet and drops between `y = 168` (`BACK`) and `y = 248` (`FRONT`), and `x` between `18` and `462`. Each wave section starts at world `x = wave_index * 480`.
+- Fill up to four crew slots (`[Spawn; 4]`). Skin `0` is empty. Skins: `1` grunt, `2` heavy, `3` flanker, `4` boss. Set `boss: true` on a boss spawn to enable light-hit armor, Phase 2 escalation below 50% HP, and the wide bottom boss HUD bar. Set `hp > 0` to override default `fighter(skin).hp`.
+- Set `has_reinforce: true` and fill `reinforce: [Spawn; 4]` to spawn a second subwave inside the same locked arena once the initial crew is cleared.
+- Set `boss_name` and `boss_taunt` to display the boss `WARNING` banner and HUD name on entry.
+- Configure up to two optional `drops: [Drop; 2]` per wave (`live: true`, `heal: true` for aid kit or `false` for score coin). Kits stay on the ground while the player has full health.
+- Between waves, the next crew appears when the hero walks 55 units into the next section. Between stages, `StageClear` heals the hero by `STAGE_HEAL` and resets camera/position to the next stage.
 
-Use `fighter(skin)` for health, movement speed, enemy attacks and rest time. Use `move_data` for attack timing and impact. The simulation runs at 60 ticks per second.
+## Fighters, moves and combat tuning
+
+Use `fighter(skin)` for HP, movement speed, enemy attack strike, and rest ticks. Use `move_data` for attack timing and impact (60 ticks per second).
 
 | Field | Meaning |
 | --- | --- |
@@ -21,26 +25,38 @@ Use `fighter(skin)` for health, movement speed, enemy attacks and rest time. Use
 | `reach`, `depth` | Forward range and lane tolerance, measured between foot anchors. |
 | `step`, `force` | Attacker lunge at startup completion and initial target knockback in pixels per tick. |
 | `damage`, `stun`, `freeze` | Health lost, target stun ticks and shared hit-stop ticks. |
+| `knockdown` | Sends non-KO targets into `Pose.Down` with ground + wake-up invulnerability. |
+| `both_sides` | Checks `|dx| <= reach` in both directions (used by `Special`). |
 | `next` | Follow-up punch available from age `wind + active + 2` until recovery. |
 
-An attack press stays buffered for up to 12 unfrozen ticks. A swing can hit several enemies, each only once. Keep timing in the move data. [The renderer](../render.blood) selects a pose from the current move and its age.
+Genre fairness constants in `content.blood`:
+- `MAX_ATTACKERS`: attack-token cap limiting simultaneous active enemy attacks (default `2`).
+- `DOWN_TICKS` / `WAKE_INVULN` / `HURT_INVULN`: knockdown duration and brief invulnerability windows (default `34` / `26` / `12`).
+- `SPECIAL_COST`: HP cost for pressing `C` (`Special`, clamped so it never self-KOs below 1 HP).
+- `BOSS_ARMOR`: number of non-knockdown light hits a boss absorbs without staggering before recovering armor on knockdown wakeup.
+- `STAGE_HEAL` / `BOSS_BANNER_TICKS`: inter-stage recovery and boss warning duration.
 
 Jump timing and arc height live in `content.blood` (`TAKEOFF`, `HALF_FLIGHT`, `LANDING`, `JUMP_END`, `JUMP_HEIGHT`, `CLEARANCE`). Pressing punch or kick in mid-air triggers `AirPunch` or `AirKick` (one strike per jump, cancelled on landing).
 
+## Story, UI copy and palette
+
+All game-specific labels (`TITLE`, `DISTRICT`, `INTRO`, `OPENING_LINE_1`, `OPENING_LINE_2`, `ENDING`, `DEFEAT`, `HERO_LABEL`, `PAUSE_HEADER`, `VICTORY_HEADER`, `DEFEAT_HEADER`, `TITLE_FOE_SKIN`) and UI accent hex colors (`UI_CREAM`, `UI_GOLD`, `UI_AQUA`, `UI_RED`, `UI_NAVY`, `UI_BAR_BG`, `UI_WHITE`) live in [content.blood](../content.blood). Keep lines short (<= 40 characters) so they fit comfortably on the 480 × 270 logical canvas.
+
 ## Art
 
-Paths are relative to the game directory. Keep the sheet dimensions and cell layout. Coordinates start at the top left. Use straight alpha for transparent PNGs and leave transparent padding around sprites.
+Paths are relative to the game directory. Keep exact sheet dimensions, cell layout, straight alpha, and **at least 1–2 px of transparent border padding** around every sprite cell (run `./beat --validate-assets` to verify).
 
 | File under `assets/` | Pixels | Layout |
 | --- | --- | --- |
-| `fighters.png` | 800 × 288 | Four rows of ten 80 × 72 cells: hero, regular enemy, heavy enemy, and an optional fourth row of six hero jump poses. Older 800 × 216 three-row sheets still load using fallback poses. |
-| `harbor.png` | 720 × 270 | Distant panorama viewed through a scrolling 480-pixel window. |
-| `pier.png` | 480 × 270 | Horizontally repeating street. Leave areas transparent to reveal the panorama. |
+| `fighters.png` | 800 × 432 | Six rows of ten 80 × 72 cells: hero (`0`), grunt (`1`), heavy (`2`), hero jump/special row (`3`), flanker (`4`), boss (`5`). Legacy 800 × 288 and 800 × 216 sheets still load with fallback poses/rows. |
+| Stage `sky` (e.g. `harbor.png`, `yard_sky.png`) | 720 × 270 | Distant panorama viewed through a scrolling 480-pixel window. |
+| Stage `road` (e.g. `pier.png`, `yard_road.png`) | 480 × 270 | Horizontally repeating street. Leave areas transparent to reveal the panorama. |
 | `hud.png` | 128 × 64 | Bitmap font, fill swatch and pickups. |
-| `menus.png` | 480 × 1080 | Optional. Stack four 480 × 270 panels vertically in title, pause, victory and defeat order. Include the prompts. Omit the file to use built-in menus. |
+| `menus.png` | 480 × 1080 | Optional. Stack four 480 × 270 panels vertically: title, pause, victory, defeat. Omit to use generated menus. |
+| `story.png` | 480 × `270 * STAGES` | Optional. Stack one 480 × 270 panel per stage (row 0 = opening, row `i` = stage `i` intermission/intro). Omit to use generated cards. |
 
-Draw fighters facing right with the foot anchor at (36, 67) in each cell. The engine mirrors them for left-facing poses. From left to right the columns are idle, walk A, walk B, wind-up, jab, cross, finisher, kick, hurt and KO. On row 4, the six hero jump columns from left to right are takeoff/landing crouch, rise, apex, fall, air punch and air kick.
+Draw fighters facing right with the foot anchor at `(36, 67)` in each cell. The engine mirrors them for left-facing poses. Columns `0..9` are: idle, walk A, walk B, wind-up, jab, cross, finisher, kick, hurt, KO/down. On row `3` (hero specials/jumps), columns `0..6` are: takeoff/landing crouch, rise, apex, fall, air punch, air kick, special.
 
-The HUD uses 16 columns of 8 × 10 cells indexed by ASCII code minus 32. Draw each 5 × 7 glyph at offset (1, 1). The supplied font covers uppercase A–Z, digits, space and `-+!./`. The default title scale fits ten characters. At y = 52 place a white 10 × 10 swatch at x = 0, a 12 × 10 kit at x = 16 and a 12 × 10 coin at x = 32.
+The HUD uses 16 columns of 8 × 10 cells indexed by ASCII code minus 32. Draw each 5 × 7 glyph at offset `(1, 1)`. The supplied font covers uppercase `A–Z`, digits `0–9`, space, and `-+!./:,'?()`. At `y = 52`, place a white 10 × 10 swatch at `x = 0`, a 12 × 10 kit at `x = 16`, and a 12 × 10 coin at `x = 32`.
 
-**Back up custom art before regenerating placeholders.** `blood run beat.art.main` runs [art.blood](../art.blood) and overwrites all four standard sheets.
+**Back up custom art before regenerating placeholders.** `blood run beat.art.main` runs [art.blood](../art.blood) and overwrites the six standard sheets (`fighters.png`, `harbor.png`, `pier.png`, `yard_sky.png`, `yard_road.png`, `hud.png`).
